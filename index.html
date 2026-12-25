@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>iGist</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#000000">
+<style>
+:root{color-scheme:dark;--bg:#14121f;--card:#1f1c30;--line:#37324f;--text:#f2f0fa;--soft:#a9a3c4;--go:#ffc857}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,sans-serif}
+main,header,nav{max-width:560px;margin:auto;padding:12px}
+header{display:flex;justify-content:space-between;align-items:center}
+h1{margin:0;font-size:1.6rem}
+nav{display:flex;gap:8px}
+nav button{flex:1}
+button,input,textarea,select{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px}
+input,textarea,select{width:100%;margin-bottom:8px}
+button{cursor:pointer}
+button.go,nav button.on{background:var(--go);border-color:var(--go);color:#14121f;font-weight:600}
+article,.box{border-bottom:1px solid var(--line);padding:14px 0;overflow-wrap:anywhere}
+img{max-width:100%;border-radius:12px;display:block;margin:8px 0}
+small{color:var(--soft)}
+.row{display:flex;gap:8px;align-items:center}
+.row input{margin:0}
+.mine{text-align:right}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><h1>iGist</h1><div id="top" hidden><button id="bell" aria-label="Notifications">🔔 <span id="count"></span></button> <button id="out">Log out</button></div></header>
+<nav id="nav" hidden><button id="tabFeed">Home</button><button id="tabDM">Messages</button></nav>
+<main id="view">Loading…</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const URL_ = 'https://sjkxruwdyevanifheiwn.supabase.co';
+const KEY = 'sb_publishable_gAWHII1ouecLsivVrPuZMg_IkMPB-US';
+
+const $ = id => document.getElementById(id);
+const view = $('view');
+let db, me, tab = 'feed', chatWith = '';
+
+// Build elements with text only, so people's posts can't inject code
+function el(tag, props = {}, ...kids) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...kids.filter(k => k != null));
+  return node;
+}
+function ago(date) {
+  const s = (Date.now() - new Date(date)) / 1000;
+  for (const [size, name] of [[31536000,'year'],[2592000,'month'],[86400,'day'],[3600,'hour'],[60,'minute']]) {
+    const n = Math.floor(s / size);
+    if (n >= 1) return `${n} ${name}${n > 1 ? 's' : ''} ago`;
+  }
+  return 'just now';
+}
+const stamp = date => { const t = el('small', {textContent: ago(date)}); t.dataset.time = date; return t; };
+async function run(query) {
+  const { data, error } = await query;
+  if (error) { alert(error.message); throw error; }
+  return data;
+}
+
+function showLogin() {
+  $('top').hidden = $('nav').hidden = true;
+  const email = el('input', {type:'email', placeholder:'Email'});
+  const pass = el('input', {type:'password', placeholder:'Password (6+ characters)'});
+  const login = el('button', {className:'go', textContent:'Log in', onclick: () =>
+    run(db.auth.signInWithPassword({email: email.value.trim(), password: pass.value}))});
+  const join = el('button', {textContent:'Sign up', onclick: async () => {
+    const data = await run(db.auth.signUp({email: email.value.trim(), password: pass.value,
+      options: {emailRedirectTo: location.href.split('#')[0]}}));
+    if (!data.session) alert('Check your email to confirm your account, then log in.');
+  }});
+  view.replaceChildren(email, pass, login, ' ', join);
+}
+
+function showUsername() {
+  const name = el('input', {placeholder:'Choose a username', maxLength:20});
+  view.replaceChildren(name, el('small', {textContent:'3–20 letters, numbers or _ '}), el('br'),
+    el('button', {className:'go', textContent:'Save username', onclick: async () => {
+      await run(db.from('ig_profiles').insert({id: me.id, username: name.value.trim().toLowerCase()}));
+      start(me);
+    }}));
+}
+
+async function start(user) {
+  me = user;
+  if (!me) return showLogin();
+  const profile = await run(db.from('ig_profiles').select().eq('id', me.id).maybeSingle());
+  if (!profile) return showUsername();
+  $('top').hidden = $('nav').hidden = false;
+  go('feed');
+  checkBell();
+}
+
+function go(next) {
+  tab = next;
+  $('tabFeed').className = tab === 'feed' ? 'on' : '';
+  $('tabDM').className = tab === 'dm' ? 'on' : '';
+  view.replaceChildren('Loading…');
+  ({feed: showFeed, dm: showDM, bell: showBell})[tab]();
+}
+
+async function showFeed() {
+  const text = el('textarea', {placeholder:"What's the gist?", maxLength:1000, rows:3});
+  const file = el('input', {type:'file', accept:'image/jpeg,image/png,image/webp,image/gif'});
+  const post = el('button', {className:'go', textContent:'Post', onclick: async () => {
+    const photo = file.files[0];
+    if (!text.value.trim() && !photo) return;
+    if (photo && photo.size > 5242880) return alert('Choose a photo under 5 MB.');
+    post.disabled = true;
+    try {
+      let path = null;
+      if (photo) {
+        path = `${me.id}/${Date.now()}.${photo.type.split('/')[1]}`;
+        await run(db.storage.from('ig-photos').upload(path, photo));
+      }
+      await run(db.from('ig_posts').insert({body: text.value.trim(), photo_path: path}));
+      go('feed');
+    } finally { post.disabled = false; }
+  }});
+  const posts = await run(db.from('ig_posts')
+    .select('*, author:ig_profiles!ig_posts_user_id_fkey(username), ig_likes(user_id), ig_comments(body, created_at, author:ig_profiles(username))')
+    .order('created_at', {ascending:false})
+    .order('created_at', {referencedTable:'ig_comments'}).limit(50));
+  if (tab !== 'feed') return;
+  view.replaceChildren(text, file, post, ...posts.map(card));
+  if (!posts.length) view.append(el('p', {textContent:'No posts yet. Share the first gist!'}));
+}
+
+function card(p) {
+  let liked = p.ig_likes.some(l => l.user_id === me.id), total = p.ig_likes.length;
+  const like = el('button', {onclick: async () => {
+    like.disabled = true;
+    try {
+      await run(liked ? db.from('ig_likes').delete().match({post_id: p.id, user_id: me.id})
+                      : db.from('ig_likes').insert({post_id: p.id}));
+      liked = !liked; total += liked ? 1 : -1; paint();
+    } finally { like.disabled = false; }
+  }});
+  const paint = () => like.textContent = `${liked ? '❤️' : '🤍'} ${total}`;
+  paint();
+  const line = (who, body) => el('div', {}, el('b', {textContent: who + ' '}), body);
+  const comments = el('div', {}, ...p.ig_comments.map(c => line(c.author.username, c.body)));
+  const input = el('input', {placeholder:'Add a comment', maxLength:500});
+  const send = el('button', {textContent:'Send', onclick: async () => {
+    const body = input.value.trim();
+    if (!body) return;
+    await run(db.from('ig_comments').insert({post_id: p.id, body}));
+    input.value = '';
+    comments.append(line('You', body));
+  }});
+  const remove = p.user_id !== me.id ? null : el('button', {textContent:'🗑️', ariaLabel:'Delete post', onclick: async () => {
+    if (!confirm('Delete this post?')) return;
+    await run(db.from('ig_posts').delete().eq('id', p.id));
+    if (p.photo_path) await db.storage.from('ig-photos').remove([p.photo_path]);
+    go('feed');
+  }});
+  return el('article', {},
+    el('b', {textContent: p.author.username + ' '}), stamp(p.created_at),
+    el('div', {textContent: p.body}),
+    p.photo_path ? el('img', {src: db.storage.from('ig-photos').getPublicUrl(p.photo_path).data.publicUrl, alt:'Photo from ' + p.author.username, loading:'lazy'}) : null,
+    el('div', {className:'row'}, like, remove),
+    comments, el('div', {className:'row'}, input, send));
+}
+
+async function showDM() {
+  const people = await run(db.from('ig_profiles').select().neq('id', me.id).order('username'));
+  if (tab !== 'dm') return;
+  const list = el('select', {}, el('option', {value:'', textContent:'Choose someone to message'}),
+    ...people.map(u => el('option', {value:u.id, textContent:u.username})));
+  const chat = el('div', {id:'chat'});
+  const input = el('input', {placeholder:'Message', maxLength:1000});
+  const send = el('button', {className:'go', textContent:'Send', onclick: async () => {
+    const body = input.value.trim();
+    if (!chatWith || !body) return;
+    await run(db.from('ig_messages').insert({recipient_id: chatWith, body}));
+    input.value = '';
+    loadChat();
+  }});
+  list.value = chatWith;
+  list.onchange = () => { chatWith = list.value; chat.replaceChildren(); loadChat(); };
+  view.replaceChildren(list, chat, el('div', {className:'row'}, input, send));
+  loadChat();
+}
+
+async function loadChat() {
+  const other = chatWith;
+  if (!other) return;
+  const rows = await run(db.from('ig_messages').select()
+    .or(`and(sender_id.eq.${me.id},recipient_id.eq.${other}),and(sender_id.eq.${other},recipient_id.eq.${me.id})`)
+    .order('created_at', {ascending:false}).limit(100));
+  const chat = $('chat');
+  if (!chat || other !== chatWith) return;
+  chat.replaceChildren(...rows.reverse().map(m => el('div', {className:'box' + (m.sender_id === me.id ? ' mine' : '')},
+    el('div', {textContent: m.body}), stamp(m.created_at))));
+}
+
+async function checkBell() {
+  const { count } = await db.from('ig_notifications').select('*', {count:'exact', head:true}).eq('read', false);
+  $('count').textContent = count || '';
+}
+
+async function showBell() {
+  const rows = await run(db.from('ig_notifications')
+    .select('*, actor:ig_profiles!ig_notifications_actor_id_fkey(username)')
+    .order('created_at', {ascending:false}).limit(30));
+  if (tab !== 'bell') return;
+  const words = {like:'liked your post', comment:'commented on your post', message:'sent you a message'};
+  view.replaceChildren(...rows.map(n => el('div', {className:'box'},
+    (n.read ? '' : '🟡 ') + `${n.actor.username} ${words[n.kind]} `, stamp(n.created_at))));
+  if (!rows.length) view.append('No notifications yet.');
+  const unread = rows.filter(n => !n.read).map(n => n.id);
+  if (unread.length) await run(db.from('ig_notifications').update({read:true}).in('id', unread));
+  checkBell();
+}
+
+window.addEventListener('unhandledrejection', e => {
+  if (view.textContent === 'Loading…') view.textContent = 'iGist could not load: ' + (e.reason?.message || e.reason);
+});
+
+if (!window.supabase) view.textContent = 'Could not reach Supabase. Check your internet and reload.';
+else if (KEY.startsWith('PASTE_')) view.textContent = 'Add your Supabase anon or publishable key in index.html.';
+else {
+  db = window.supabase.createClient(URL_, KEY);
+  $('tabFeed').onclick = () => go('feed');
+  $('tabDM').onclick = () => go('dm');
+  $('bell').onclick = () => go('bell');
+  $('out').onclick = () => db.auth.signOut();
+  let current;
+  db.auth.onAuthStateChange((event, session) => {
+    const id = session?.user?.id || null;
+    if (id === current) return;
+    current = id; chatWith = '';
+    setTimeout(() => start(session?.user)); // avoids a Supabase login freeze
+  });
+  setInterval(() => {
+    if (!me || $('top').hidden) return;
+    checkBell();
+    if (tab === 'dm') loadChat();
+    document.querySelectorAll('[data-time]').forEach(t => t.textContent = ago(t.dataset.time));
+  }, 20000);
+}
+</script>
+</body>
+</html>
