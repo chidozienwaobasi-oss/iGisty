@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>iGist</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#000000">
+<style>
+:root{color-scheme:dark;--bg:#000;--card:#0f0f12;--line:#26262d;--text:#f5f5f7;--soft:#9a9aa5;--go:#a78bfa;--on:#140a2e}
+:root[data-theme=light]{color-scheme:light;--bg:#fff;--card:#f6f5fa;--line:#e2e0ea;--text:#16141f;--soft:#66636f;--go:#6d45d9;--on:#fff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,sans-serif;padding-bottom:84px}
+header,main{max-width:560px;margin:auto;padding:12px 16px}
+header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line)}
+h1{margin:0;font-size:1.8rem;letter-spacing:-1px}
+button,input,textarea,select,.btn{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:14px;padding:9px 14px;cursor:pointer}
+button:disabled{opacity:.5}
+input,textarea,select{width:100%;margin-bottom:8px;cursor:text}
+button.go,nav button.on{background:var(--go);border-color:var(--go);color:var(--on);font-weight:700}
+nav{position:fixed;bottom:0;left:0;right:0;z-index:2;display:flex;justify-content:center;gap:4px;padding:10px;background:var(--card);border-top:1px solid var(--line)}
+nav button{flex:1;max-width:140px;border:0;background:none;color:var(--soft);font-size:.85rem;padding:9px 4px}
+article,.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px;margin-bottom:14px;overflow-wrap:anywhere}
+.head,.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.head{gap:12px;margin-bottom:10px;flex-wrap:nowrap}
+.head div{display:flex;flex-direction:column;line-height:1.35;min-width:0}
+.row{margin:8px 0}
+.row input{flex:1;width:auto;margin:0}
+.avatar{flex:none;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-size:24px;border:1px solid var(--line)}
+.stories{display:flex;gap:14px;overflow-x:auto;padding-bottom:12px}
+.story{flex:none;width:80px;border:0;background:none;padding:0;font-size:.75rem;display:flex;flex-direction:column;align-items:center;gap:4px}
+.story .avatar{width:68px;height:68px;border:2px solid var(--go)}
+.media{width:100%;border-radius:14px;display:block;margin:10px 0;max-height:75vh;object-fit:contain}
+.overlay{position:fixed;inset:0;z-index:5;background:#000e;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:10px;padding:16px;color:#fff}
+.overlay img{max-width:100%;max-height:75vh;border-radius:14px}
+.box{background:var(--card);border-radius:16px;padding:10px 14px;margin:8px 0;width:fit-content;max-width:85%;overflow-wrap:anywhere}
+.mine{margin-left:auto;border:1px solid var(--go)}
+small{color:var(--soft)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><h1>iGist</h1><div><span id="top" hidden><button id="bell" aria-label="Notifications">🔔 <span id="count"></span></button></span> <button id="theme"></button></div></header>
+<main id="view">Loading…</main>
+<nav id="nav" hidden><button id="tab_feed">🏠 Home</button><button id="tab_dm">💬 Chats</button><button id="tab_reels">🎬 Reels</button><button id="tab_profile">👤 Profile</button></nav>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const URL_ = 'https://sjkxruwdyevanifheiwn.supabase.co';
+const KEY = 'sb_publishable_gAWHII1ouecLsivVrPuZMg_IkMPB-US';
+
+const $ = id => document.getElementById(id);
+const view = $('view');
+let db, me, mine, tab = 'feed', chatWith = '', turn = 0;
+
+// Build elements with text only, so people's posts can't inject code
+function el(tag, props = {}, ...kids) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...kids.filter(k => k != null));
+  return node;
+}
+function ago(date) {
+  const s = (Date.now() - new Date(date)) / 1000;
+  for (const [size, name] of [[31536000,'year'],[2592000,'month'],[86400,'day'],[3600,'hour'],[60,'minute']]) {
+    const n = Math.floor(s / size);
+    if (n >= 1) return `${n} ${name}${n > 1 ? 's' : ''} ago`;
+  }
+  return 'just now';
+}
+const nameOf = u => u.full_name || u.username;
+const avatar = u => el('span', {className:'avatar', textContent: u.avatar});
+const head = (u, extra) => el('div', {className:'head'}, avatar(u),
+  el('div', {}, el('b', {textContent: nameOf(u)}), el('small', {textContent:'@' + u.username}), extra));
+const urlOf = path => db.storage.from('ig-photos').getPublicUrl(path).data.publicUrl;
+const PHOTOS = 'image/jpeg,image/png,image/webp,image/gif';
+const VIDEOS = 'video/mp4,video/webm';
+async function upload(f, types, mb) {
+  if (!types.split(',').includes(f.type)) { alert('That file type is not supported.'); throw new Error('type'); }
+  if (f.size > mb * 1048576) { alert(`Choose a file under ${mb} MB.`); throw new Error('size'); }
+  const path = `${me.id}/${Date.now()}.${f.type.split('/')[1]}`;
+  await run(db.storage.from('ig-photos').upload(path, f));
+  return path;
+}
+const stamp = date => { const t = el('small', {textContent: ago(date)}); t.dataset.time = date; return t; };
+async function run(query) {
+  const { data, error } = await query;
+  if (error) { alert(error.message); throw error; }
+  return data;
+}
+
+function showLogin() {
+  $('top').hidden = $('nav').hidden = true;
+  const email = el('input', {type:'email', placeholder:'Email'});
+  const pass = el('input', {type:'password', placeholder:'Password (6+ characters)'});
+  const login = el('button', {className:'go', textContent:'Log in', onclick: () =>
+    run(db.auth.signInWithPassword({email: email.value.trim(), password: pass.value}))});
+  const join = el('button', {textContent:'Sign up', onclick: async () => {
+    const data = await run(db.auth.signUp({email: email.value.trim(), password: pass.value,
+      options: {emailRedirectTo: location.href.split('#')[0]}}));
+    if (!data.session) alert('Check your email to confirm your account, then log in.');
+  }});
+  view.replaceChildren(email, pass, login, ' ', join);
+}
+
+function showUsername() {
+  const name = el('input', {placeholder:'Choose a username', maxLength:20});
+  view.replaceChildren(name, el('small', {textContent:'3–20 letters, numbers or _ '}), el('br'),
+    el('button', {className:'go', textContent:'Save username', onclick: async () => {
+      await run(db.from('ig_profiles').insert({id: me.id, username: name.value.trim().toLowerCase()}));
+      start(me);
+    }}));
+}
+
+async function start(user) {
+  me = user;
+  if (!me) return showLogin();
+  const profile = await run(db.from('ig_profiles').select().eq('id', me.id).maybeSingle());
+  if (!profile) return showUsername();
+  mine = profile;
+  $('top').hidden = $('nav').hidden = false;
+  go('feed');
+  checkBell();
+}
+
+function go(next) {
+  tab = next; turn++;
+  for (const t of ['feed','dm','reels','profile']) $('tab_' + t).className = tab === t ? 'on' : '';
+  view.replaceChildren('Loading…');
+  ({feed: showFeed, dm: showDM, bell: showBell, reels: showReels, profile: showProfile, saved: showSaved})[tab]();
+}
+
+const postQuery = (extra = '') => db.from('ig_posts')
+  .select('*, author:ig_profiles!ig_posts_user_id_fkey(username,full_name,avatar), ig_likes(user_id), ig_saves(user_id), ig_comments(body, created_at, author:ig_profiles(username,full_name))' + extra)
+  .order('created_at', {ascending:false})
+  .order('created_at', {referencedTable:'ig_comments'}).limit(50);
+
+function composer(reel) {
+  const text = el('textarea', {placeholder: reel ? 'Describe your reel' : 'What is happening?', maxLength:1000, rows:3});
+  const file = el('input', {type:'file', accept: reel ? VIDEOS : PHOTOS, hidden:true});
+  const picked = el('span', {textContent: reel ? '🎥 Add video' : '📷 Photo'});
+  file.onchange = () => picked.textContent = file.files[0] ? '✅ File added' : (reel ? '🎥 Add video' : '📷 Photo');
+  const post = el('button', {className:'go', textContent:'Post', onclick: async () => {
+    const f = file.files[0];
+    if (reel && !f) return alert('Add a video first.');
+    if (!f && !text.value.trim()) return;
+    post.disabled = true;
+    try {
+      const path = f ? await upload(f, reel ? VIDEOS : PHOTOS, reel ? 20 : 5) : null;
+      await run(db.from('ig_posts').insert({body: text.value.trim(), photo_path: path}));
+      go(tab);
+    } finally { post.disabled = false; }
+  }});
+  return el('div', {}, text, el('div', {className:'row'}, post,
+    el('label', {className:'btn'}, picked, file),
+    reel ? null : el('button', {textContent:'🔖 Saved', onclick: () => go('saved')})));
+}
+
+function viewStory(s) {
+  const close = () => box.remove();
+  const remove = s.user_id !== me.id ? null : el('button', {textContent:'🗑️ Delete story', onclick: async () => {
+    await run(db.from('ig_stories').delete().eq('id', s.id));
+    await db.storage.from('ig-photos').remove([s.photo_path]);
+    close(); go('feed');
+  }});
+  const box = el('div', {className:'overlay'}, el('b', {textContent: nameOf(s.author)}), el('small', {textContent: ago(s.created_at)}),
+    el('img', {src: urlOf(s.photo_path), alt:'Story'}), remove, el('button', {textContent:'Close', onclick: close}));
+  document.body.append(box);
+}
+
+function storyBar(stories) {
+  const file = el('input', {type:'file', accept: PHOTOS, hidden:true, onchange: async () => {
+    if (!file.files[0]) return;
+    const path = await upload(file.files[0], PHOTOS, 5);
+    await run(db.from('ig_stories').insert({photo_path: path}));
+    go('feed');
+  }});
+  const circle = (icon, label, onclick) => el('button', {className:'story', onclick},
+    el('span', {className:'avatar', textContent: icon}), label);
+  return el('div', {className:'stories'}, file, circle('➕', 'Your story', () => file.click()),
+    ...stories.map(s => circle(s.author.avatar, nameOf(s.author), () => viewStory(s))));
+}
+
+async function showFeed() {
+  const mineTurn = turn;
+  const since = new Date(Date.now() - 86400000).toISOString();
+  const [posts, stories] = await Promise.all([
+    run(postQuery().eq('is_reel', false)),
+    run(db.from('ig_stories').select('*, author:ig_profiles(username,full_name,avatar)').gt('created_at', since).order('created_at', {ascending:false}))
+  ]);
+  if (mineTurn !== turn) return;
+  view.replaceChildren(storyBar(stories), composer(false), ...posts.map(card));
+  if (!posts.length) view.append(el('p', {textContent:'No posts yet. Share the first gist!'}));
+}
+
+async function showReels() {
+  const mineTurn = turn;
+  const posts = await run(postQuery().eq('is_reel', true));
+  if (mineTurn !== turn) return;
+  view.replaceChildren(composer(true), ...posts.map(card));
+  if (!posts.length) view.append(el('p', {textContent:'No reels yet. Upload the first one!'}));
+}
+
+async function showSaved() {
+  const mineTurn = turn;
+  const saved = await run(db.from('ig_saves').select('post_id').eq('user_id', me.id));
+  const posts = saved.length ? await run(postQuery().in('id', saved.map(x => x.post_id))) : [];
+  if (mineTurn !== turn) return;
+  view.replaceChildren(el('h2', {textContent:'Saved posts'}), ...posts.map(card));
+  if (!posts.length) view.append(el('p', {textContent:'Nothing saved yet.'}));
+}
+
+async function showProfile() {
+  const mineTurn = turn;
+  const posts = await run(postQuery().eq('user_id', me.id));
+  if (mineTurn !== turn) return;
+  const full = el('input', {placeholder:'Your name', value: mine.full_name || '', maxLength:40});
+  const bio = el('input', {placeholder:'Bio', value: mine.bio || '', maxLength:160});
+  const face = el('select', {}, ...['🐼','🦁','🦊','🐯','🐸','🐵','🦄','🐙','😎','🔥'].map(x => el('option', {value:x, textContent:x})));
+  face.value = mine.avatar;
+  const save = el('button', {className:'go', textContent:'Save profile', onclick: async () => {
+    mine = await run(db.from('ig_profiles').update({full_name: full.value.trim() || null, bio: bio.value.trim() || null, avatar: face.value}).eq('id', me.id).select().single());
+    go('profile');
+  }});
+  view.replaceChildren(el('div', {className:'card'}, head(mine), el('p', {textContent: mine.bio || ''}), full, bio, face,
+    el('div', {className:'row'}, save, el('button', {textContent:'Log out', onclick: () => db.auth.signOut()}))), ...posts.map(card));
+}
+
+function card(p) {
+  const toggle = (table, on, total, icons, label) => {
+    const b = el('button');
+    const paint = () => b.textContent = `${on ? icons[0] : icons[1]} ${label ? (on ? 'Saved' : 'Save') : total}`;
+    b.onclick = async () => {
+      b.disabled = true;
+      try {
+        await run(on ? db.from(table).delete().match({post_id: p.id, user_id: me.id})
+                     : db.from(table).insert({post_id: p.id}));
+        on = !on; total += on ? 1 : -1; paint();
+      } finally { b.disabled = false; }
+    };
+    paint();
+    return b;
+  };
+  const line = (who, body) => el('div', {}, el('b', {textContent: who + ' '}), body);
+  const comments = el('div', {}, ...p.ig_comments.map(c => line(nameOf(c.author), c.body)));
+  const input = el('input', {placeholder:'Add a comment', maxLength:500});
+  let count = p.ig_comments.length;
+  const talk = el('button', {textContent:`💬 ${count}`, onclick: () => panel.hidden = !panel.hidden});
+  const send = el('button', {textContent:'Send', onclick: async () => {
+    const body = input.value.trim();
+    if (!body) return;
+    send.disabled = true;
+    try {
+      await run(db.from('ig_comments').insert({post_id: p.id, body}));
+      input.value = ''; comments.append(line('You', body)); talk.textContent = `💬 ${++count}`;
+    } finally { send.disabled = false; }
+  }});
+  const panel = el('div', {hidden:true}, comments, el('div', {className:'row'}, input, send));
+  const share = el('button', {textContent:'📤 Share', onclick: async () => {
+    const words = `${nameOf(p.author)} on iGist: ${p.body}\n${location.href.split('#')[0]}`;
+    try {
+      if (navigator.share) await navigator.share({text: words});
+      else { await navigator.clipboard.writeText(words); alert('Copied!'); }
+    } catch { /* sharing was cancelled */ }
+  }});
+  const remove = p.user_id !== me.id ? null : el('button', {textContent:'🗑️', ariaLabel:'Delete post', onclick: async () => {
+    if (!confirm('Delete this post?')) return;
+    await run(db.from('ig_posts').delete().eq('id', p.id));
+    if (p.photo_path) await db.storage.from('ig-photos').remove([p.photo_path]);
+    go(tab);
+  }});
+  const media = !p.photo_path ? null : p.is_reel
+    ? el('video', {className:'media', src: urlOf(p.photo_path), controls:true, loop:true, playsInline:true, preload:'metadata'})
+    : el('img', {className:'media', src: urlOf(p.photo_path), alt:'Photo from ' + nameOf(p.author), loading:'lazy'});
+  return el('article', {}, head(p.author, stamp(p.created_at)), el('div', {textContent: p.body}), media,
+    el('div', {className:'row'},
+      toggle('ig_likes', p.ig_likes.some(l => l.user_id === me.id), p.ig_likes.length, ['❤️','🤍']),
+      talk, share, toggle('ig_saves', p.ig_saves.length > 0, 0, ['🔖','🔖'], true), remove),
+    panel);
+}
+
+async function showDM() {
+  const people = await run(db.from('ig_profiles').select().neq('id', me.id).order('username'));
+  if (tab !== 'dm') return;
+  const list = el('select', {}, el('option', {value:'', textContent:'Choose someone to message'}),
+    ...people.map(u => el('option', {value:u.id, textContent:`${u.avatar} ${nameOf(u)}`})));
+  const chat = el('div', {id:'chat'});
+  const input = el('input', {placeholder:'Message', maxLength:1000});
+  const send = el('button', {className:'go', textContent:'Send', onclick: async () => {
+    const body = input.value.trim();
+    if (!chatWith || !body) return;
+    await run(db.from('ig_messages').insert({recipient_id: chatWith, body}));
+    input.value = '';
+    loadChat();
+  }});
+  list.value = chatWith;
+  list.onchange = () => { chatWith = list.value; chat.replaceChildren(); loadChat(); };
+  view.replaceChildren(list, chat, el('div', {className:'row'}, input, send));
+  loadChat();
+}
+
+async function loadChat() {
+  const other = chatWith;
+  if (!other) return;
+  const rows = await run(db.from('ig_messages').select()
+    .or(`and(sender_id.eq.${me.id},recipient_id.eq.${other}),and(sender_id.eq.${other},recipient_id.eq.${me.id})`)
+    .order('created_at', {ascending:false}).limit(100));
+  const chat = $('chat');
+  if (!chat || other !== chatWith) return;
+  chat.replaceChildren(...rows.reverse().map(m => el('div', {className:'box' + (m.sender_id === me.id ? ' mine' : '')},
+    el('div', {textContent: m.body}), stamp(m.created_at))));
+}
+
+async function checkBell() {
+  const { count } = await db.from('ig_notifications').select('*', {count:'exact', head:true}).eq('read', false);
+  $('count').textContent = count || '';
+}
+
+async function showBell() {
+  const rows = await run(db.from('ig_notifications')
+    .select('*, actor:ig_profiles!ig_notifications_actor_id_fkey(username,full_name)')
+    .order('created_at', {ascending:false}).limit(30));
+  if (tab !== 'bell') return;
+  const words = {like:'liked your post', comment:'commented on your post', message:'sent you a message'};
+  view.replaceChildren(...rows.map(n => el('div', {className:'box'},
+    (n.read ? '' : '🟡 ') + `${nameOf(n.actor)} ${words[n.kind]} `, stamp(n.created_at))));
+  if (!rows.length) view.append('No notifications yet.');
+  const unread = rows.filter(n => !n.read).map(n => n.id);
+  if (unread.length) await run(db.from('ig_notifications').update({read:true}).in('id', unread));
+  checkBell();
+}
+
+function setTheme(t) {
+  document.documentElement.dataset.theme = t;
+  $('theme').textContent = t === 'dark' ? '☀️ Light' : '🌙 Dark';
+  try { localStorage.setItem('igist-theme', t); } catch {}
+}
+let saved = 'dark';
+try { saved = localStorage.getItem('igist-theme') || 'dark'; } catch {}
+setTheme(saved);
+$('theme').onclick = () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+
+window.addEventListener('unhandledrejection', e => {
+  if (view.textContent === 'Loading…') view.textContent = 'iGist could not load: ' + (e.reason?.message || e.reason);
+});
+
+if (!window.supabase) view.textContent = 'Could not reach Supabase. Check your internet and reload.';
+else if (KEY.startsWith('PASTE_')) view.textContent = 'Add your Supabase anon or publishable key in index.html.';
+else {
+  db = window.supabase.createClient(URL_, KEY);
+  for (const t of ['feed','dm','reels','profile']) $('tab_' + t).onclick = () => go(t);
+  $('bell').onclick = () => go('bell');
+  let current;
+  db.auth.onAuthStateChange((event, session) => {
+    const id = session?.user?.id || null;
+    if (id === current) return;
+    current = id; chatWith = '';
+    setTimeout(() => start(session?.user)); // avoids a Supabase login freeze
+  });
+  setInterval(() => {
+    if (!me || $('top').hidden) return;
+    checkBell();
+    if (tab === 'dm') loadChat();
+    document.querySelectorAll('[data-time]').forEach(t => t.textContent = ago(t.dataset.time));
+  }, 20000);
+}
+</script>
+</body>
+</html>
