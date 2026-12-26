@@ -485,3 +485,16 @@ else {
 </script>
 </body>
 </html>
+<script>
+function addGuest() {
+  const v = document.getElementById('view');
+  if (!v.querySelector('input[type=password]') || document.getElementById('guest')) return;
+  const b = document.createElement('button');
+  b.id = 'guest';
+  b.textContent = 'Continue as guest 👤';
+  b.onclick = () => run(db.auth.signInAnonymously());
+  v.append(' ', b);
+}
+new MutationObserver(addGuest).observe(document.getElementById('view'), {childList:true});
+addGuest();
+</script>
