@@ -365,5 +365,57 @@ else {
   }, 20000);
 }
 </script>
+<!-- iGist welcome animation: paste this whole block just above </body> in index.html -->
+<style>
+  #ig-intro{position:fixed;inset:0;z-index:99999;display:none;flex-direction:column;
+    align-items:center;justify-content:center;background:#140b2e;color:#fff;
+    font-family:system-ui,sans-serif;pointer-events:none;overflow:hidden}
+  #ig-intro.play{display:flex;animation:ig-out .5s 2.8s forwards}
+  #ig-letter{font:800 160px/1 Georgia,serif;color:#ffd23f}
+  .play #ig-letter{animation:ig-drop .9s cubic-bezier(.5,0,.8,1) both,
+    ig-flash .25s 1s 3 alternate}
+  #ig-flash{position:absolute;inset:0;background:#fff;opacity:0}
+  .play #ig-flash{animation:ig-burst .5s 1.5s}
+  #ig-text{margin-top:24px;font-size:28px;font-weight:700;white-space:nowrap;
+    clip-path:inset(0 100% 0 0)}
+  .play #ig-text{animation:ig-type 1s 1.7s steps(16) forwards}
+  @keyframes ig-drop{0%{transform:translateY(-100vh)}
+    75%{transform:translateY(0)}87%{transform:translateY(-30px)}100%{transform:translateY(0)}}
+  @keyframes ig-flash{to{text-shadow:0 0 20px #fff,0 0 60px #ffd23f;color:#fff}}
+  @keyframes ig-burst{30%{opacity:.8}100%{opacity:0}}
+  @keyframes ig-type{to{clip-path:inset(0)}}
+  @keyframes ig-out{to{opacity:0;visibility:hidden}}
+  @media (prefers-reduced-motion:reduce){
+    #ig-intro *{animation:none!important}
+    #ig-text{clip-path:none}
+  }
+</style>
+
+<div id="ig-intro" role="status">
+  <div id="ig-flash"></div>
+  <div id="ig-letter">i</div>
+  <div id="ig-text">Welcome to iGist</div>
+</div>
+
+<script>
+(function () {
+  const intro = document.getElementById('ig-intro');
+  let timer;
+  function playWelcome() {
+    clearTimeout(timer);
+    intro.classList.remove('play');
+    void intro.offsetWidth;          // restart the animation
+    intro.classList.add('play');
+    timer = setTimeout(() => intro.classList.remove('play'), 3400);
+  }
+  // Runs when any button or link labelled "Sign in" or "Log in" is tapped
+  document.addEventListener('click', (e) => {
+    const el = e.target.closest('button, a, input[type="submit"]');
+    if (!el) return;
+    const label = (el.innerText || el.value || '').trim();
+    if (/^(sign ?in|log ?in)\b/i.test(label)) playWelcome();
+  }, true);
+})();
+</script>
 </body>
 </html>
