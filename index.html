@@ -279,6 +279,64 @@ function card(p) {
     panel);
 }
 
+// Voice notes: stored in a private bucket, saved in a message as 🎤voice:<path>
+const VOICE = '🎤voice:';
+const players = new Map();
+function voicePlayer(path) {
+  if (!players.has(path)) {
+    const audio = el('audio', {controls:true, preload:'metadata'});
+    audio.style.maxWidth = '100%';
+    players.set(path, audio);
+    db.storage.from('ig-voice').createSignedUrl(path, 86400).then(({data}) => {
+      if (data) audio.src = data.signedUrl;
+      else { players.delete(path); audio.replaceWith('Voice note unavailable'); }
+    });
+  }
+  return players.get(path);
+}
+function voiceButton() {
+  let rec;
+  const btn = el('button', {textContent:'🎤', ariaLabel:'Record voice note'});
+  btn.onclick = async () => {
+    if (rec) return rec.stop();
+    const to = chatWith;
+    if (!to) return alert('Choose someone to message first.');
+    btn.disabled = true;
+    let mic;
+    try {
+      mic = await navigator.mediaDevices.getUserMedia({audio:true});
+      rec = new MediaRecorder(mic, {audioBitsPerSecond:32000});
+    } catch {
+      mic?.getTracks().forEach(t => t.stop());
+      btn.disabled = false;
+      return alert('Allow microphone access to record a voice note.');
+    }
+    const parts = [];
+    const watch = setInterval(() => { if (!btn.isConnected || chatWith !== to) rec?.stop(); }, 300);
+    const limit = setTimeout(() => rec?.stop(), 60000);
+    rec.ondataavailable = e => parts.push(e.data);
+    rec.onstop = async () => {
+      clearInterval(watch); clearTimeout(limit);
+      mic.getTracks().forEach(t => t.stop());
+      const type = rec.mimeType.split(';')[0];
+      rec = null; btn.textContent = '🎤';
+      // Leaving the chat cancels the recording
+      if (!btn.isConnected || chatWith !== to) return;
+      btn.disabled = true;
+      try {
+        if (!confirm('Send this voice note?')) return;
+        const path = `${me.id}/${to}/${Date.now()}.${type.split('/')[1]}`;
+        await run(db.storage.from('ig-voice').upload(path, new Blob(parts, {type}), {contentType:type}));
+        await run(db.from('ig_messages').insert({recipient_id: to, body: VOICE + path}));
+        loadChat();
+      } finally { btn.disabled = false; }
+    };
+    rec.start();
+    btn.disabled = false; btn.textContent = '⏹️ Stop';
+  };
+  return btn;
+}
+
 async function showDM() {
   const people = await run(db.from('ig_profiles').select().neq('id', me.id).order('username'));
   if (tab !== 'dm') return;
@@ -295,7 +353,7 @@ async function showDM() {
   }});
   list.value = chatWith;
   list.onchange = () => { chatWith = list.value; chat.replaceChildren(); loadChat(); };
-  view.replaceChildren(list, chat, el('div', {className:'row'}, input, send));
+  view.replaceChildren(list, chat, el('div', {className:'row'}, input, voiceButton(), send));
   loadChat();
 }
 
@@ -308,7 +366,7 @@ async function loadChat() {
   const chat = $('chat');
   if (!chat || other !== chatWith) return;
   chat.replaceChildren(...rows.reverse().map(m => el('div', {className:'box' + (m.sender_id === me.id ? ' mine' : '')},
-    el('div', {textContent: m.body}), stamp(m.created_at))));
+    m.body.startsWith(VOICE) ? voicePlayer(m.body.slice(VOICE.length)) : el('div', {textContent: m.body}), stamp(m.created_at))));
 }
 
 async function checkBell() {
