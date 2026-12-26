@@ -505,3 +505,22 @@ addGuest();
 #view:has(input[type=password]) input{margin:0;padding:14px 16px;background:var(--bg)}
 #view:has(input[type=password]) button{width:100%;padding:13px}
 </style>
+<style>
+#view:has(input[type=password])::before{display:none}
+#brand{text-align:center}
+#brand img{width:72px;height:72px;border-radius:18px}
+#brand h2{margin:8px 0 0}
+#brand p{margin:4px 0;color:var(--soft)}
+</style>
+<script>
+function addBrand() {
+  const v = document.getElementById('view');
+  if (!v.querySelector('input[type=password]') || document.getElementById('brand')) return;
+  const logo = el('img', {src:'icon-192-1.png', alt:'iGist logo'});
+  logo.onerror = () => logo.remove();
+  v.prepend(el('div', {id:'brand'}, logo, el('h2', {textContent:'Welcome to iGist'}),
+    el('p', {textContent:"Share your gist. See what's happening."})));
+}
+new MutationObserver(addBrand).observe(document.getElementById('view'), {childList:true});
+addBrand();
+</script>
