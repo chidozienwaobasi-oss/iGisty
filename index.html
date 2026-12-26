@@ -564,3 +564,35 @@ window.alert = async message => {
   });
 })();
   </script>
+<script>
+(() => {
+  const v = document.getElementById('view');
+  function addSearch() {
+    const stories = v.querySelector('.stories');
+    if (!stories || document.getElementById('search')) return;
+    const input = el('input', {id:'search', type:'search', placeholder:'🔍 Search people', maxLength:40});
+    const results = el('div');
+    let timer, latest = 0;
+    input.oninput = () => {
+      clearTimeout(timer);
+      const mineTurn = ++latest;
+      const q = input.value.replace(/[^\p{L}\p{N}_ ]/gu, '').trim();
+      results.replaceChildren();
+      if (!q) return;
+      timer = setTimeout(async () => {
+        const people = await run(db.from('ig_profiles').select()
+          .or(`username.ilike.%${q}%,full_name.ilike.%${q}%`)
+          .neq('id', me.id).limit(10));
+        if (mineTurn !== latest) return;
+        results.replaceChildren(...people.map(u => el('div', {className:'card'},
+          head(u, u.bio ? el('span', {textContent:u.bio}) : null),
+          el('button', {textContent:'💬 Message', onclick: () => { chatWith = u.id; go('dm'); }}))));
+        if (!people.length) results.append(el('p', {textContent:'No one found 😕'}));
+      }, 300);
+    };
+    stories.before(input, results);
+  }
+  new MutationObserver(addSearch).observe(v, {childList:true});
+  addSearch();
+})();
+</script>
