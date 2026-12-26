@@ -524,3 +524,15 @@ function addBrand() {
 new MutationObserver(addBrand).observe(document.getElementById('view'), {childList:true});
 addBrand();
 </script>
+<script>
+const oldAlert = window.alert.bind(window);
+window.alert = async message => {
+  if (String(message).includes('row-level security')) {
+    const { data } = await db.auth.getSession();
+    if (data.session?.user?.is_anonymous) {
+      message = 'Sign up to post, chat and upload 😊\nGo to Profile → Log out, then tap Sign up.';
+    }
+  }
+  oldAlert(message);
+};
+</script>
