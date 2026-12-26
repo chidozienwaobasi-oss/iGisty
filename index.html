@@ -653,3 +653,37 @@ window.alert = async message => {
   };
 })();
 </script>
+<script>
+(() => {
+  const isPhoto = x => x && x.includes('/');
+  async function change(file) {
+    if (!file) return;
+    const old = mine.avatar;
+    const path = await upload(file, PHOTOS, 5);
+    mine = await run(db.from('ig_profiles').update({avatar: path}).eq('id', me.id).select().single());
+    if (isPhoto(old)) await db.storage.from('ig-photos').remove([old]);
+    go('profile');
+  }
+  function paint() {
+    document.querySelectorAll('.avatar').forEach(a => {
+      const path = a.textContent;
+      if (!isPhoto(path)) return;
+      a.textContent = '';
+      a.style.background = `url("${urlOf(path)}") center/cover`;
+    });
+    document.querySelectorAll('#view > select option').forEach(o => {
+      if (isPhoto(o.textContent)) o.textContent = '📷 ' + o.textContent.split(' ').slice(1).join(' ');
+    });
+    const face = document.querySelector('#view .card select');
+    if (!face || document.getElementById('photo')) return;
+    if (isPhoto(mine.avatar)) {
+      face.append(el('option', {value: mine.avatar, textContent:'📷 My photo'}));
+      face.value = mine.avatar;
+    }
+    const file = el('input', {type:'file', accept: PHOTOS, hidden:true, onchange: () => change(file.files[0])});
+    face.after(el('label', {id:'photo', className:'btn'}, '📸 Change profile photo', file));
+  }
+  new MutationObserver(paint).observe(document.body, {childList:true, subtree:true});
+  paint();
+})();
+</script>
