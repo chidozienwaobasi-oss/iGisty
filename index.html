@@ -596,3 +596,60 @@ window.alert = async message => {
   addSearch();
 })();
 </script>
+<script>
+(() => {
+  const oldCard = card;
+  card = p => {
+    const node = oldCard(p);
+    if (p.user_id === me.id) node.querySelector('.row').append(el('button', {textContent:'✏️ Edit', onclick: async () => {
+      const text = prompt('Edit your post', p.body);
+      if (text === null) return;
+      const body = text.trim().slice(0, 1000);
+      if (!body && !p.photo_path) return alert('A post needs some text.');
+      await run(db.from('ig_posts').update({body}).eq('id', p.id).select().single());
+      go(tab);
+    }}));
+    return node;
+  };
+
+  storyBar = stories => {
+    const file = el('input', {type:'file', accept: PHOTOS + ',' + VIDEOS, hidden:true});
+    file.onchange = async () => {
+      const f = file.files[0];
+      if (!f) return;
+      const video = f.type.startsWith('video/');
+      const path = await upload(f, video ? VIDEOS : PHOTOS, video ? 20 : 5);
+      await run(db.from('ig_stories').insert({photo_path: path}));
+      go('feed');
+    };
+    const circle = (icon, label, onclick) => el('button', {className:'story', onclick},
+      el('span', {className:'avatar', textContent: icon}), label);
+    const write = async () => {
+      const body = prompt('Write your story (max 300 characters)')?.trim().slice(0, 300);
+      if (!body) return;
+      await run(db.from('ig_stories').insert({body}));
+      go('feed');
+    };
+    return el('div', {className:'stories'}, file,
+      circle('➕', 'Photo/Video', () => file.click()), circle('✍️', 'Text', write),
+      ...stories.map(s => circle(s.author.avatar, nameOf(s.author), () => viewStory(s))));
+  };
+
+  viewStory = s => {
+    const path = s.photo_path;
+    const media = !path ? el('h2', {textContent: s.body})
+      : /\.(mp4|webm)$/.test(path)
+        ? el('video', {className:'media', src: urlOf(path), controls:true, autoplay:true, playsInline:true})
+        : el('img', {src: urlOf(path), alt:'Story'});
+    const remove = s.user_id !== me.id ? null : el('button', {textContent:'🗑️ Delete story', onclick: async () => {
+      await run(db.from('ig_stories').delete().eq('id', s.id));
+      if (path) await db.storage.from('ig-photos').remove([path]);
+      box.remove(); go('feed');
+    }});
+    const box = el('div', {className:'overlay'}, el('b', {textContent: nameOf(s.author)}),
+      el('small', {textContent: ago(s.created_at)}), media, remove,
+      el('button', {textContent:'Close', onclick: () => box.remove()}));
+    document.body.append(box);
+  };
+})();
+</script>
