@@ -536,3 +536,31 @@ window.alert = async message => {
   oldAlert(message);
 };
 </script>
+<style>
+#view #forgot{border:0;background:none;color:var(--go);padding:4px}
+</style>
+<script>
+(() => {
+  const home = location.origin + location.pathname;
+  const v = document.getElementById('view');
+  function addForgot() {
+    const email = v.querySelector('input[type=email]');
+    if (!email || document.getElementById('forgot')) return;
+    v.append(el('button', {id:'forgot', textContent:'Forgot password?', onclick: async () => {
+      if (!email.value.trim()) return alert('Type your email first.');
+      await run(db.auth.resetPasswordForEmail(email.value.trim(), {redirectTo: home + '?reset=1'}));
+      alert('If that email has an account, a reset link is on its way 📧');
+    }}));
+  }
+  new MutationObserver(addForgot).observe(v, {childList:true});
+  addForgot();
+  if (location.search.includes('reset=1')) db.auth.getSession().then(async ({data}) => {
+    if (!data.session) return alert('That link has expired. Tap Forgot password? again.');
+    const password = prompt('Enter a new password (6+ characters)');
+    if (!password) return;
+    await run(db.auth.updateUser({password}));
+    history.replaceState(null, '', home);
+    alert('Password changed ✅');
+  });
+})();
+  </script>
