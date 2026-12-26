@@ -413,7 +413,7 @@ else {
     const el = e.target.closest('button, a, input[type="submit"]');
     if (!el) return;
     const label = (el.innerText || el.value || '').trim();
-    if (/^(sign ?in|log ?in)\b/i.test(label)) playWelcome();
+    if (/^(sign ?in|log ?in|sign ?up)\b/i.test(label)) playWelcome();
   }, true);
 })();
 </script>
