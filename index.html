@@ -89,7 +89,7 @@ async function upload(f, types, mb) {
 const stamp = date => { const t = el('small', {textContent: ago(date)}); t.dataset.time = date; return t; };
 async function run(query) {
   const { data, error } = await query;
-  if (error) { alert(error.message); throw error; }
+  if (error) { alert(error.message.includes('no_fake_tick') ? "Tick symbols aren't allowed in names 🙂" : error.message); throw error; }
   return data;
 }
 
