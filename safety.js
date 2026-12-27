@@ -34,3 +34,24 @@ showProfile = async function () {
         go('profile');
       }})))));
 };
+const profileBeforeDelete = showProfile;
+showProfile = async function () {
+  const mineTurn = turn;
+  await profileBeforeDelete();
+  if (mineTurn !== turn) return;
+  view.append(el('button', {textContent:'🗑️ Delete my account', onclick: async () => {
+    if (prompt('This cannot be undone. Type DELETE to confirm.') !== 'DELETE') return;
+    const posts = await run(db.from('ig_posts').select('photo_path').eq('user_id', me.id));
+    const stories = await run(db.from('ig_stories').select('photo_path').eq('user_id', me.id));
+    const voices = await run(db.from('ig_messages').select('body')
+      .eq('sender_id', me.id).like('body', VOICE + '%'));
+    const photos = [...posts, ...stories].map(x => x.photo_path)
+      .concat(mine.avatar).filter(x => x && x.startsWith(me.id + '/'));
+    await run(db.rpc('ig_delete_account'));
+    if (photos.length) await db.storage.from('ig-photos').remove(photos);
+    if (voices.length) await db.storage.from('ig-voice')
+      .remove(voices.map(x => x.body.slice(VOICE.length)));
+    await db.auth.signOut({scope:'local'});
+    alert('Your account was deleted.');
+  }}));
+};
