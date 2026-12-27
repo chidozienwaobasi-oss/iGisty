@@ -174,7 +174,7 @@ showFeed = async function () {
     const login = view.querySelector('input[type=password]');
     const name = view.querySelector('input[placeholder="Choose a username"]');
     view.classList.toggle('auth', !!(login || name));
-    if (!(login || name) || view.querySelector('.hero')) return;
+    if (!name || view.querySelector('.hero')) return;
     view.prepend(el('div', {className:'hero'},
       el('img', {src:'icon-192-1.png', alt:'iGist logo'}),
       el('h2', {textContent: name ? 'Create your username' : 'Welcome to iGist'}),
