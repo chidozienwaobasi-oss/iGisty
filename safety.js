@@ -186,3 +186,9 @@ showFeed = async function () {
   new MutationObserver(polish).observe(view, {childList:true, subtree:true});
   polish();
 })();
+(() => {
+  const email = 'igistsupport@gmail.com';
+  view.after(el('footer', {style:'text-align:center;padding:16px'},
+    el('a', {href:'mailto:' + email + '?subject=iGist support',
+      textContent:'📧 Contact us: ' + email, style:'color:var(--go)'})));
+})();
