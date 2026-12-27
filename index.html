@@ -96,8 +96,11 @@ function showLogin() {
   const pass = el('input', {type:'password', placeholder:'Password (6+ characters)'});
   const login = el('button', {className:'go', textContent:'Log in', onclick: () =>
     run(db.auth.signInWithPassword({email: email.value.trim(), password: pass.value}))});
-  const join = el('button', {textContent:'Sign up', onclick: async () => {
-    const data = await run(db.auth.signUp({email: email.value.trim(), password: pass.value,
+const join = el('button', {textContent:'Sign up', onclick: async () => {
+    const mail = email.value.trim();
+    if (!mail || pass.value.length < 6)
+      return alert('Enter your email and create a password (6+ characters), then tap Sign up.');
+    const data = await run(db.auth.signUp({email: mail, password: pass.value,
       options: {emailRedirectTo: location.href.split('#')[0]}}));
     if (!data.session) alert('Check your email to confirm your account, then log in.');
   }});
