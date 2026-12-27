@@ -70,9 +70,12 @@ function ago(date) {
   return 'just now';
 }
 const nameOf = u => u.full_name || u.username;
+  const MY_ID = '73497596-8098-477d-9143-ee63a36017c8';
+const tick = u => u.id !== MY_ID ? null : el('span', {textContent:'✓', title:'Verified',
+  style:'display:inline-block;width:18px;height:18px;margin-left:4px;border-radius:50%;background:#1d9bf0;color:#fff;font:bold 12px/18px sans-serif;text-align:center'});
 const avatar = u => el('span', {className:'avatar', textContent: u.avatar});
 const head = (u, extra) => el('div', {className:'head'}, avatar(u),
-  el('div', {}, el('b', {textContent: nameOf(u)}), el('small', {textContent:'@' + u.username}), extra));
+  el('div', {}, el('b', {}, nameOf(u), tick(u)), el('small', {textContent:'@' + u.username}), extra));
 const urlOf = path => db.storage.from('ig-photos').getPublicUrl(path).data.publicUrl;
 const PHOTOS = 'image/jpeg,image/png,image/webp,image/gif';
 const VIDEOS = 'video/mp4,video/webm';
@@ -138,7 +141,7 @@ function go(next) {
 }
 
 const postQuery = (extra = '') => db.from('ig_posts')
-  .select('*, author:ig_profiles!ig_posts_user_id_fkey(username,full_name,avatar), ig_likes(user_id), ig_saves(user_id), ig_comments(body, created_at, author:ig_profiles(username,full_name))' + extra)
+  .select('*, author:ig_profiles!ig_posts_user_id_fkey(id,username,full_name,avatar), ig_likes(user_id), ig_saves(user_id), ig_comments(body, created_at, author:ig_profiles(id,username,full_name))' + extra)
   .order('created_at', {ascending:false})
   .order('created_at', {referencedTable:'ig_comments'}).limit(50);
 
@@ -170,7 +173,7 @@ function viewStory(s) {
     await db.storage.from('ig-photos').remove([s.photo_path]);
     close(); go('feed');
   }});
-  const box = el('div', {className:'overlay'}, el('b', {textContent: nameOf(s.author)}), el('small', {textContent: ago(s.created_at)}),
+  const box = el('div', {className:'overlay'}, el('b', {}, nameOf(s.author), tick(s.author)), el('small', {textContent: ago(s.created_at)}),
     el('img', {src: urlOf(s.photo_path), alt:'Story'}), remove, el('button', {textContent:'Close', onclick: close}));
   document.body.append(box);
 }
@@ -193,7 +196,7 @@ async function showFeed() {
   const since = new Date(Date.now() - 86400000).toISOString();
   const [posts, stories] = await Promise.all([
     run(postQuery().eq('is_reel', false)),
-    run(db.from('ig_stories').select('*, author:ig_profiles(username,full_name,avatar)').gt('created_at', since).order('created_at', {ascending:false}))
+    run(db.from('ig_stories').select('*, author:ig_profiles(id,username,full_name,avatar)').gt('created_at', since).order('created_at', {ascending:false}))
   ]);
   if (mineTurn !== turn) return;
   view.replaceChildren(storyBar(stories), composer(false), ...posts.map(card));
@@ -248,8 +251,8 @@ function card(p) {
     paint();
     return b;
   };
-  const line = (who, body) => el('div', {}, el('b', {textContent: who + ' '}), body);
-  const comments = el('div', {}, ...p.ig_comments.map(c => line(nameOf(c.author), c.body)));
+  const line = (who, body, u) => el('div', {}, el('b', {}, who, u ? tick(u) : null, ' '), body);
+  const comments = el('div', {}, ...p.ig_comments.map(c => line(nameOf(c.author), c.body, c.author)));
   const input = el('input', {placeholder:'Add a comment', maxLength:500});
   let count = p.ig_comments.length;
   const talk = el('button', {textContent:`💬 ${count}`, onclick: () => panel.hidden = !panel.hidden});
