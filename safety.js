@@ -159,3 +159,30 @@ showFeed = async function () {
   if (top.length) view.prepend(el('div', {className:'row'}, el('b', {textContent:'🔥 Trending'}),
     ...top.map(([t, n]) => tagButton(`${t} (${n})`, t))));
 };
+(() => {
+  document.head.append(el('style', {textContent: `
+    main.auth{max-width:400px;padding:28px 24px;text-align:center}
+    main.auth .hero img{width:76px;height:76px;border-radius:22px}
+    main.auth .hero h2{margin:14px 0 4px;font-size:1.5rem}
+    main.auth .hero p{margin:0 0 22px;color:var(--soft)}
+    main.auth input{padding:14px 16px;margin-bottom:12px}
+    main.auth > button{width:100%;padding:13px;margin:6px 0;font-weight:600}
+    main.auth > button.back{display:block;width:auto;padding:8px 14px;margin:0 0 18px}
+  `}));
+
+  function polish() {
+    const login = view.querySelector('input[type=password]');
+    const name = view.querySelector('input[placeholder="Choose a username"]');
+    view.classList.toggle('auth', !!(login || name));
+    if (!(login || name) || view.querySelector('.hero')) return;
+    view.prepend(el('div', {className:'hero'},
+      el('img', {src:'icon-192-1.png', alt:'iGist logo'}),
+      el('h2', {textContent: name ? 'Create your username' : 'Welcome to iGist'}),
+      el('p', {textContent: name ? 'This is how people will find you.'
+        : 'Share your gist with the community.'})));
+    if (name) view.prepend(el('button', {className:'back', textContent:'← Back',
+      onclick: () => db.auth.signOut()}));
+  }
+  new MutationObserver(polish).observe(view, {childList:true, subtree:true});
+  polish();
+})();
