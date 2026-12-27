@@ -116,3 +116,46 @@ showProfile = async function () {
   view.querySelector('.card')?.append(el('p', {
     textContent: `👥 Followers: ${fans.count || 0} · Following: ${follows.count || 0}`}));
 };
+const TAG = /(#[\p{L}\p{M}\p{N}_]+)/gu;
+const tagsIn = text => ((text || '').match(TAG) || []).map(t => t.toLowerCase());
+const tagButton = (label, tag) =>
+  el('button', {textContent: label, onclick: () => showTag(tag)});
+
+async function showTag(tag) {
+  const mineTurn = ++turn;
+  view.replaceChildren('Loading…');
+  const posts = await run(postQuery().ilike('body', '%' + tag + '%'));
+  if (mineTurn !== turn) return;
+  view.replaceChildren(el('button', {textContent:'⬅️ Back', onclick: () => go(tab)}),
+    el('h2', {textContent: tag}),
+    ...posts.filter(p => tagsIn(p.body).includes(tag)).map(card));
+}
+
+const cardBeforeTags = card;
+card = function (p) {
+  const box = cardBeforeTags(p);
+  const text = box.children[1];
+  if (text && tagsIn(p.body).length) {
+    text.replaceChildren(...p.body.split(TAG).map((part, i) => i % 2
+      ? el('span', {textContent: part, style:'color:var(--go);cursor:pointer',
+          onclick: () => showTag(part.toLowerCase())})
+      : part));
+  }
+  return box;
+};
+
+const feedBeforeTags = showFeed;
+showFeed = async function () {
+  const mineTurn = turn;
+  await feedBeforeTags();
+  const week = new Date(Date.now() - 7 * 86400000).toISOString();
+  const rows = await run(db.from('ig_posts').select('body')
+    .gt('created_at', week).limit(500));
+  if (mineTurn !== turn) return;
+  const counts = {};
+  for (const r of rows)
+    for (const t of new Set(tagsIn(r.body))) counts[t] = (counts[t] || 0) + 1;
+  const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  if (top.length) view.prepend(el('div', {className:'row'}, el('b', {textContent:'🔥 Trending'}),
+    ...top.map(([t, n]) => tagButton(`${t} (${n})`, t))));
+};
