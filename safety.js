@@ -55,3 +55,64 @@ showProfile = async function () {
     alert('Your account was deleted.');
   }}));
 };
+let followCache, followOwner;
+function following() {
+  if (followOwner !== me.id) {
+    followOwner = me.id;
+    followCache = run(db.from('ig_follows').select('followed_id').eq('follower_id', me.id))
+      .then(rows => new Set(rows.map(r => r.followed_id)));
+  }
+  return followCache;
+}
+
+const cardBeforeFollow = card;
+card = function (p) {
+  const box = cardBeforeFollow(p);
+  box.dataset.user = p.user_id;
+  if (p.user_id === me.id) return box;
+  const btn = el('button', {className:'follow', textContent:'➕ Follow'});
+  btn.dataset.user = p.user_id;
+  following().then(set => {
+    if (set.has(p.user_id)) btn.textContent = '✅ Following';
+  });
+  btn.onclick = async () => {
+    const set = await following();
+    const on = set.has(p.user_id);
+    await run(on
+      ? db.from('ig_follows').delete().match({follower_id: me.id, followed_id: p.user_id})
+      : db.from('ig_follows').insert({followed_id: p.user_id}));
+    on ? set.delete(p.user_id) : set.add(p.user_id);
+    for (const b of document.querySelectorAll('button.follow'))
+      if (b.dataset.user === p.user_id) b.textContent = on ? '➕ Follow' : '✅ Following';
+  };
+  box.append(el('div', {className:'row'}, btn));
+  return box;
+};
+
+const feedBeforeFollow = showFeed;
+showFeed = async function () {
+  const mineTurn = turn;
+  await feedBeforeFollow();
+  const set = await following();
+  if (mineTurn !== turn) return;
+  let only = false;
+  const filter = el('button', {textContent:'👥 Show following only', onclick: () => {
+    only = !only;
+    filter.textContent = only ? '🌍 Show everyone' : '👥 Show following only';
+    for (const a of view.querySelectorAll('article'))
+      a.hidden = only && a.dataset.user !== me.id && !set.has(a.dataset.user);
+  }});
+  view.querySelector('article')?.before(filter);
+};
+
+const profileBeforeFollow = showProfile;
+showProfile = async function () {
+  const mineTurn = turn;
+  await profileBeforeFollow();
+  const count = column => db.from('ig_follows')
+    .select('*', {count:'exact', head:true}).eq(column, me.id);
+  const [fans, follows] = await Promise.all([count('followed_id'), count('follower_id')]);
+  if (mineTurn !== turn) return;
+  view.querySelector('.card')?.append(el('p', {
+    textContent: `👥 Followers: ${fans.count || 0} · Following: ${follows.count || 0}`}));
+};
