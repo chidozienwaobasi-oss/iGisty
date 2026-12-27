@@ -192,3 +192,7 @@ showFeed = async function () {
     el('a', {href:'mailto:' + email + '?subject=iGist support',
       textContent:'📧 Contact us: ' + email, style:'color:var(--go)'})));
 })();
+document.querySelector('footer').append(
+  el('br'),
+  el('a', {href:'privacy.html', textContent:'Privacy Policy',
+    style:'color:var(--soft)'}));
