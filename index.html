@@ -111,7 +111,10 @@ function showUsername() {
   const name = el('input', {placeholder:'Choose a username', maxLength:20});
   view.replaceChildren(name, el('small', {textContent:'3–20 letters, numbers or _ '}), el('br'),
     el('button', {className:'go', textContent:'Save username', onclick: async () => {
-      await run(db.from('ig_profiles').insert({id: me.id, username: name.value.trim().toLowerCase()}));
+    const user = name.value.trim().toLowerCase();
+      if (!/^[a-z0-9_]{3,20}$/.test(user))
+        return alert('Use 3–20 letters, numbers or _ only, with no spaces.');
+      await run(db.from('ig_profiles').insert({id: me.id, username: user}));
       start(me);
     }}));
 }
