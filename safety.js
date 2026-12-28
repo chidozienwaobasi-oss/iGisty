@@ -46,7 +46,7 @@ showProfile = async function () {
     const voices = await run(db.from('ig_messages').select('body')
       .eq('sender_id', me.id).like('body', VOICE + '%'));
     const photos = [...posts, ...stories].map(x => x.photo_path)
-      .concat(mine.avatar).filter(x => x && x.startsWith(me.id + '/'));
+      .concat(mine.avatar, mine.cover).filter(x => x && x.startsWith(me.id + '/'));
     await run(db.rpc('ig_delete_account'));
     if (photos.length) await db.storage.from('ig-photos').remove(photos);
     if (voices.length) await db.storage.from('ig-voice')
