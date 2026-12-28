@@ -39,6 +39,24 @@ article,.card{background:var(--card);border:1px solid var(--line);border-radius:
 .mine{margin-left:auto;border:1px solid var(--go)}
 small{color:var(--soft)}
 [hidden]{display:none!important}
+  header button{border:0;border-radius:999px}
+nav{background:var(--bg);gap:0;padding:6px 8px}
+nav button{font-size:.75rem}
+nav button.on{background:none;color:var(--go)}
+input,select{border-color:transparent;border-radius:999px;padding:12px 18px}
+button,.btn{border-radius:999px}
+
+#view:has(>#people:not([hidden]))>:not(#people){display:none!important}
+.person{display:flex;align-items:center;gap:12px;width:100%;padding:10px 4px;border:0;border-radius:14px;background:none;text-align:left}
+.person span:last-child{display:flex;flex-direction:column;line-height:1.35}
+#chatTop{display:flex;align-items:center;gap:10px;padding-bottom:10px;border-bottom:1px solid var(--line);margin-bottom:8px}
+#chat{min-height:52vh;display:flex;flex-direction:column;justify-content:flex-end;gap:6px}
+#chat .box{margin:0;max-width:80%;padding:9px 14px;border:0;border-radius:20px 20px 20px 6px}
+#chat .box.mine{align-self:flex-end;background:var(--go);color:var(--on);border-radius:20px 20px 6px 20px}
+#chat .box small{display:block;font-size:.68rem;color:inherit;opacity:.65}
+#view:has(>#chat)>.row{position:sticky;bottom:66px;flex-wrap:nowrap;background:var(--bg);padding:8px 0;margin:0}
+#view:has(>#chat)>.row input{min-width:0}
+#view:has(>#chat)>.row button{flex:none}
 </style>
 </head>
 <body>
@@ -367,7 +385,44 @@ async function showDM() {
   loadChat();
 }
 
-async function loadChat() {
+  async function showDM() {
+  const people = await run(db.from('ig_profiles').select().neq('id', me.id).order('username'));
+  if (tab !== 'dm') return;
+  // The old dropdown stays hidden so calls keep working
+  const list = el('select', {hidden:true}, el('option', {value:'', textContent:'Choose someone to message'}),
+    ...people.map(u => el('option', {value:u.id, textContent: nameOf(u)})));
+  const chat = el('div', {id:'chat'});
+  const input = el('input', {placeholder:'Message', maxLength:1000});
+  const send = el('button', {className:'go', textContent:'Send', onclick: async () => {
+    const body = input.value.trim();
+    if (!chatWith || !body) return;
+    await run(db.from('ig_messages').insert({recipient_id: chatWith, body}));
+    input.value = '';
+    loadChat();
+  }});
+  const pick = id => { list.value = id; list.dispatchEvent(new Event('change')); };
+  const rows = people.map(u => el('button', {className:'person', onclick: () => pick(u.id)}, avatar(u),
+    el('span', {}, el('b', {}, nameOf(u), tick(u)), el('small', {textContent:'@' + u.username}))));
+  const search = el('input', {placeholder:'🔍 Search people', oninput: () => {
+    const q = search.value.trim().toLowerCase();
+    people.forEach((u, i) => rows[i].hidden = !`${nameOf(u)} ${u.username}`.toLowerCase().includes(q));
+  }});
+  const box = el('div', {id:'people'}, search, ...rows);
+  const top = el('div', {id:'chatTop'});
+  const paint = () => {
+    const u = people.find(p => p.id === chatWith);
+    box.hidden = !!u;
+    top.hidden = !u;
+    if (u) top.replaceChildren(el('button', {textContent:'←', ariaLabel:'Back', onclick: () => pick('')}),
+      avatar(u), el('b', {}, nameOf(u), tick(u)));
+  };
+  list.value = chatWith;
+  list.onchange = () => { chatWith = list.value; paint(); chat.replaceChildren(); loadChat(); };
+  view.replaceChildren(box, list, top, chat, el('div', {className:'row'}, input, voiceButton(), send));
+  paint();
+  loadChat();
+    }
+  async function loadChat() {
   const other = chatWith;
   if (!other) return;
   const rows = await run(db.from('ig_messages').select()
