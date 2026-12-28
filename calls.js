@@ -14,7 +14,13 @@
   #callbtn{width:100%;margin-bottom:8px}`;
   document.head.append(el('style', {textContent: css}));
 
-  const ICE = {iceServers: [{urls: 'stun:stun.l.google.com:19302'}]};
+  // Metered relay, used when the two phones can't reach each other directly
+  const ICE = {iceServers: [
+    {urls: 'stun:stun.relay.metered.ca:80'},
+    {urls: 'turn:global.relay.metered.ca:80', username: '3868857c25b022e5ae80a42a', credential: 'FgjXQtWrQ8kCf7ei'},
+    {urls: 'turn:global.relay.metered.ca:80?transport=tcp', username: '3868857c25b022e5ae80a42a', credential: 'FgjXQtWrQ8kCf7ei'},
+    {urls: 'turn:global.relay.metered.ca:443', username: '3868857c25b022e5ae80a42a', credential: 'FgjXQtWrQ8kCf7ei'},
+    {urls: 'turns:global.relay.metered.ca:443?transport=tcp', username: '3868857c25b022e5ae80a42a', credential: 'FgjXQtWrQ8kCf7ei'}]};
   let call = null; // the one call on screen
 
   const getMedia = facing => navigator.mediaDevices.getUserMedia({
@@ -95,10 +101,10 @@
     return pc;
   }
 
-  // Wait until the connection details are ready, 3 seconds at most
+  // Wait until the connection details are ready, 6 seconds at most
   const gathered = pc => new Promise(done => {
     if (pc.iceGatheringState === 'complete') return done();
-    const t = setTimeout(done, 3000);
+    const t = setTimeout(done, 6000);
     pc.addEventListener('icegatheringstatechange', () => {
       if (pc.iceGatheringState === 'complete') { clearTimeout(t); done(); }
     });
