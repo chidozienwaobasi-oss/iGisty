@@ -57,6 +57,11 @@ button,.btn{border-radius:999px}
 #view:has(>#chat)>.row{position:sticky;bottom:66px;flex-wrap:nowrap;background:var(--bg);padding:8px 0;margin:0}
 #view:has(>#chat)>.row input{min-width:0}
 #view:has(>#chat)>.row button{flex:none}
+  #chatTop{padding-right:56px}
+#view #callbtn{display:block;width:46px;height:46px;padding:0;margin:-65px 0 19px auto;position:relative;font-size:0}
+#callbtn::before{content:'📹';font-size:20px}
+body:has(#chatTop:not([hidden])) footer{display:none}
+#chat .box.log{align-self:center;display:flex;gap:8px;align-items:center;background:var(--card);color:var(--soft);font-size:.8rem;padding:4px 12px;border-radius:999px}
 </style>
 </head>
 <body>
@@ -430,7 +435,7 @@ async function showDM() {
     .order('created_at', {ascending:false}).limit(100));
   const chat = $('chat');
   if (!chat || other !== chatWith) return;
-  chat.replaceChildren(...rows.reverse().map(m => el('div', {className:'box' + (m.sender_id === me.id ? ' mine' : '')},
+  chat.replaceChildren(...rows.reverse().map(m => el('div', {className:'box' + (m.sender_id === me.id ? ' mine' : '') + (m.body === '📹 Video call' ? ' log' : '')},
     m.body.startsWith(VOICE) ? voicePlayer(m.body.slice(VOICE.length)) : el('div', {textContent: m.body}), stamp(m.created_at))));
 }
 
