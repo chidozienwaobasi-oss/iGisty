@@ -755,3 +755,48 @@ window.alert = async message => {
   else document.addEventListener('DOMContentLoaded', start);
 })();
 </script>
+<!-- iGisty: sleek composer buttons. Paste at the very bottom of index.html -->
+<style>
+  .composer-actions{display:flex!important;flex-wrap:nowrap!important;align-items:center;gap:4px!important}
+  .composer-actions>button,.composer-actions>.btn{flex:0 0 auto;width:auto!important;height:40px;margin:0!important;
+    display:inline-flex!important;align-items:center;justify-content:center;min-width:42px;
+    padding:0 10px!important;border-radius:20px!important;font-size:15px!important;white-space:nowrap}
+  .composer-actions>.tool{border:0!important;background:transparent!important}
+  .composer-actions>.tool:active{background:rgba(167,139,250,.18)!important}
+  .composer-actions>.send{order:9;margin-left:auto!important;padding:0 22px!important}
+</style>
+<script>
+(function () {
+  function tidy() {
+    document.querySelectorAll('button, .btn').forEach(function (photo) {
+      if (!photo.textContent.includes('📷')) return;
+      var row = photo.parentElement;
+      var items = Array.from(row.querySelectorAll(':scope > button, :scope > .btn'));
+      var send = items.find(function (b) { return b.textContent.trim() === 'Post'; });
+      if (!send) return;
+      row.classList.add('composer-actions');
+      send.classList.add('send');
+      items.forEach(function (b) {
+        if (b === send) return;
+        b.classList.add('tool');
+        var walker = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
+        var node;
+        while ((node = walker.nextNode())) {
+          var old = node.nodeValue;
+          var clean = old;
+          if (old.includes('📷')) { clean = old.replace(/\s*Photo\b/, ''); b.setAttribute('aria-label', 'Add photo'); }
+          if (old.includes('🔖')) { clean = old.replace(/\s*Saved\b/, ''); b.setAttribute('aria-label', 'Saved posts'); }
+          clean = clean.replace(/Show following only/, 'Following');
+          if (clean !== old) node.nodeValue = clean;
+        }
+      });
+    });
+  }
+  function start() {
+    new MutationObserver(tidy).observe(document.body, { childList: true, subtree: true, characterData: true });
+    tidy();
+  }
+  if (document.body) start();
+  else document.addEventListener('DOMContentLoaded', start);
+})();
+</script>
