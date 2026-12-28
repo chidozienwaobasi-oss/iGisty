@@ -702,3 +702,56 @@ window.alert = async message => {
 </style>
 <script src="safety.js"></script>
 <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "f79e2e75d863436396bcc1b26ab1172c"}'></script><!-- End Cloudflare Web Analytics -->
+<!-- iGisty: sleek post buttons. Paste just above </body> in index.html -->
+<style>
+  .post-actions{display:flex!important;flex-wrap:nowrap!important;align-items:center;gap:2px!important;
+    margin-top:12px!important;padding-top:8px!important;border-top:1px solid rgba(128,128,128,.2)}
+  .post-actions button{flex:0 0 auto;width:auto!important;min-width:40px;height:40px;margin:0!important;
+    padding:0 10px!important;border:0!important;border-radius:20px!important;background:transparent!important;
+    box-shadow:none!important;font-size:15px!important;white-space:nowrap;opacity:.85}
+  .post-actions button:active{background:rgba(167,139,250,.18)!important}
+  .post-actions button.is-saved{background:rgba(167,139,250,.22)!important;opacity:1}
+  .post-actions .push-right{margin-left:auto!important}
+</style>
+<script>
+(function () {
+  function tidy() {
+    document.querySelectorAll('button').forEach(function (share) {
+      if (!share.textContent.includes('📤')) return;
+      var row = share.parentElement;
+      var buttons = Array.from(row.querySelectorAll(':scope > button'));
+      if (!buttons.some(function (b) { return b.textContent.includes('💬'); })) return;
+      row.classList.add('post-actions');
+      var pushed = false;
+      buttons.forEach(function (b) {
+        var text = b.textContent;
+        if (text.includes('🔖')) {
+          if (/Saved/.test(text)) b.classList.add('is-saved');
+          else if (/Save/.test(text)) b.classList.remove('is-saved');
+          b.setAttribute('aria-label', 'Save');
+        }
+        if (text.includes('📤')) b.setAttribute('aria-label', 'Share');
+        if (text.includes('✏')) b.setAttribute('aria-label', 'Edit');
+        if (text.includes('🗑')) b.setAttribute('aria-label', 'Delete');
+        // Keep the icons and counts, drop the word labels
+        var walker = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
+        var node;
+        while ((node = walker.nextNode())) {
+          var clean = node.nodeValue.replace(/\s*\b(Share|Saved|Save|Edit)\b/g, '');
+          if (clean !== node.nodeValue) node.nodeValue = clean;
+        }
+        // Owner tools (edit, delete) sit on the right
+        var owner = text.includes('🗑') || text.includes('✏');
+        b.classList.toggle('push-right', owner && !pushed);
+        if (owner) pushed = true;
+      });
+    });
+  }
+  function start() {
+    new MutationObserver(tidy).observe(document.body, { childList: true, subtree: true, characterData: true });
+    tidy();
+  }
+  if (document.body) start();
+  else document.addEventListener('DOMContentLoaded', start);
+})();
+</script>
