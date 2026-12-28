@@ -108,4 +108,96 @@
   function watch(c) {
     const started = Date.now();
     c.timer = setInterval(async () => {
-      const {data} = await db.from('ig_calls').select('status,answer').eq
+      const {data} = await db.from('ig_calls').select('status,answer').eq('id', c.id).maybeSingle();
+      if (c.done || !data) return;
+      if (data.status === 'declined') { finish(c, null); return alert('Call declined.'); }
+      if (data.status === 'ended') return finish(c, null);
+      if (c.outgoing && data.answer && !c.answered) {
+        c.answered = true;
+        c.ui.note.textContent = 'Connecting…';
+        c.pc.setRemoteDescription({type: 'answer', sdp: data.answer}).catch(() => finish(c));
+      }
+      if (c.outgoing && !c.answered && Date.now() - started > 45000) { finish(c); alert('No answer.'); }
+    }, 2000);
+  }
+
+  async function startCall() {
+    if (call) return;
+    const to = chatWith;
+    if (!to) return alert('Choose someone to call first.');
+    const name = document.querySelector('#view select')?.selectedOptions[0]?.textContent || 'Calling';
+    const c = call = {outgoing: true, ui: screen(name, 'Calling…')};
+    c.ui.bar.replaceChildren(button('📞', 'Cancel', () => finish(c), 'red'));
+    try {
+      const stream = await getMedia('user');
+      if (c.done) return stream.getTracks().forEach(t => t.stop());
+      c.stream = stream;
+    } catch { finish(c); return alert('Allow camera and microphone to make a video call.'); }
+    try {
+      const pc = connect(c);
+      controls(c);
+      await pc.setLocalDescription(await pc.createOffer());
+      await gathered(pc);
+      if (c.done) return;
+      await run(db.from('ig_messages').insert({recipient_id: to, body: '📹 Video call'}));
+      if (c.done) return;
+      const row = await run(db.from('ig_calls').insert({callee: to, offer: pc.localDescription.sdp}).select('id').single());
+      c.id = row.id;
+      if (c.done) return db.from('ig_calls').update({status: 'ended'}).eq('id', row.id).then(() => {});
+      watch(c);
+      loadChat();
+    } catch { finish(c); }
+  }
+
+  async function accept(c, offer) {
+    clearInterval(c.buzz);
+    c.ui.note.textContent = 'Connecting…';
+    c.ui.bar.replaceChildren(button('📞', 'End call', () => finish(c), 'red'));
+    try {
+      const stream = await getMedia('user');
+      if (c.done) return stream.getTracks().forEach(t => t.stop());
+      c.stream = stream;
+    } catch { finish(c, 'declined'); return alert('Allow camera and microphone to answer.'); }
+    try {
+      const pc = connect(c);
+      controls(c);
+      await pc.setRemoteDescription({type: 'offer', sdp: offer});
+      await pc.setLocalDescription(await pc.createAnswer());
+      await gathered(pc);
+      if (c.done) return;
+      await run(db.from('ig_calls').update({answer: pc.localDescription.sdp, status: 'accepted'}).eq('id', c.id).eq('status', 'ringing'));
+    } catch { finish(c); }
+  }
+
+  // Look for incoming calls while the app is open
+  let checking = false;
+  setInterval(async () => {
+    if (checking || call || !me || document.hidden) return;
+    checking = true;
+    try {
+      const since = new Date(Date.now() - 45000).toISOString();
+      const {data} = await db.from('ig_calls').select('id,caller,offer')
+        .eq('callee', me.id).eq('status', 'ringing').gt('created_at', since)
+        .order('created_at', {ascending: false}).limit(1);
+      const row = data?.[0];
+      if (!row || call) return;
+      const {data: who} = await db.from('ig_profiles').select('username,full_name').eq('id', row.caller).maybeSingle();
+      if (call) return;
+      const c = call = {id: row.id, ui: screen(who ? nameOf(who) : 'Someone', '📹 Incoming video call')};
+      c.ui.bar.replaceChildren(button('✖️', 'Decline', () => finish(c, 'declined'), 'red'),
+        button('📹', 'Accept', () => accept(c, row.offer), 'green'));
+      c.buzz = setInterval(() => navigator.vibrate?.([400, 200, 400]), 1500);
+      watch(c);
+    } finally { checking = false; }
+  }, 3000);
+
+  // Put the call button on the Chats screen
+  function addButton() {
+    const chat = $('chat');
+    if (tab !== 'dm' || !chat || $('callbtn')) return;
+    chat.before(el('button', {id: 'callbtn', textContent: '📹 Video call', onclick: startCall}));
+  }
+  new MutationObserver(addButton).observe($('view'), {childList: true});
+  addButton();
+  addEventListener('pagehide', () => finish(call));
+})();
