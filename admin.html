@@ -28,7 +28,7 @@ small{color:var(--soft)}
 <script>
 const db = supabase.createClient('https://sjkxruwdyevanifheiwn.supabase.co', 'sb_publishable_gAWHII1ouecLsivVrPuZMg_IkMPB-US');
 const view = document.getElementById('view');
-let data, tab = 'reports', search = '';
+let data, traffic, tab = 'reports', search = '';
 
 // Text only, so reported posts can't inject code
 function el(tag, props = {}, ...kids) {
@@ -44,7 +44,10 @@ async function call(action = 'load', args = {}) {
     else alert(res.error.message);
     return;
   }
-  data = res.data; draw();
+  data = res.data;
+  const t = await db.rpc('ig_traffic');
+  traffic = t.error ? null : t.data;
+  draw();
 }
 const button = (textContent, onclick) => el('button', {textContent, onclick});
 const ask = (question, action, args) => () => confirm(question) && call(action, args);
@@ -83,12 +86,30 @@ function words() {
       el('span', {textContent: w, style: 'flex:1'}),
       button('Remove', ask('Remove "' + w + '"?', 'remove_word', {word: w}))))];
 }
+const names = new Intl.DisplayNames(['en'], {type: 'region'});
+const country = code => /^[A-Z]{2}$/.test(code) && code !== 'XX' ? names.of(code) : 'Unknown';
+const line = (label, value) => el('div', {className: 'item row'},
+  el('span', {textContent: label, style: 'flex:1'}), el('b', {textContent: value}));
+function visits() {
+  if (!traffic) return [empty('Run traffic.sql in Supabase, then tap 🔄.')];
+  const most = Math.max(1, ...traffic.days.map(d => d.visitors));
+  return [
+    el('h3', {textContent: '📈 Signed-in visitors, last 14 days'}),
+    ...traffic.days.map(d => el('div', {className: 'item'}, line(d.day, d.visitors + ' visitors, ' + d.views + ' visits'),
+      el('div', {style: `height:6px;border-radius:3px;background:var(--go);width:${d.visitors / most * 100}%`}))),
+    traffic.days.length ? null : empty('No visits recorded yet.'),
+    el('h3', {textContent: '🌍 Countries, last 30 days'}),
+    ...traffic.countries.map(c => line(country(c.country), c.visitors)),
+    traffic.countries.length ? null : empty('No countries recorded yet.'),
+    el('p', {}, el('a', {href: 'https://dash.cloudflare.com/?to=/:account/web-analytics', textContent: 'Open all website traffic in Cloudflare', style: 'color:var(--go)'}))
+  ].filter(Boolean);
+}
 function draw() {
   const pick = (id, label) => el('button', {textContent: label, className: tab === id ? 'on' : '', onclick: () => { tab = id; draw(); }});
   view.replaceChildren(
     el('div', {className: 'stats'}, ...Object.entries(data.counts).map(([k, n]) => el('div', {}, el('b', {textContent: n}), k))),
-    el('div', {className: 'row'}, pick('reports', '🚩 Reports'), pick('users', '👥 Users'), pick('words', '🤐 Words'), button('🔄', () => call())),
-    ...({reports, users, words})[tab]());
+    el('div', {className: 'row'}, pick('reports', '🚩 Reports'), pick('users', '👥 Users'), pick('words', '🤐 Words'), pick('visits', '🌍 Traffic'), button('🔄', () => call())),
+    ...({reports, users, words, visits})[tab]());
 }
 call();
 </script>
