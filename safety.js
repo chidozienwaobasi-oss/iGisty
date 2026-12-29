@@ -196,12 +196,11 @@ document.querySelector('footer').append(
   el('br'),
   el('a', {href:'privacy.html', textContent:'Privacy Policy',
     style:'color:var(--soft)'}));
-const profileBeforeAdmin = showProfile;
-showProfile = async function () {
-  const mineTurn = turn;
-  await profileBeforeAdmin();
-  if (mineTurn !== turn || me.id !== MY_ID) return;
-  view.querySelector('.card')?.append(el('button', {className:'go',
-    textContent:'🛡️ Admin dashboard',
+new MutationObserver(() => {
+  if (!me || me.id !== MY_ID || document.getElementById('adminbtn')) return;
+  const edit = [...view.querySelectorAll('button')]
+    .find(b => b.textContent.includes('Edit profile'));
+  edit?.parentElement.after(el('button', {id:'adminbtn',
+    textContent:'🛡️ Admin dashboard', style:'width:100%;margin-bottom:14px',
     onclick: () => location.href = 'admin.html'}));
-};
+}).observe(view, {childList:true, subtree:true});
