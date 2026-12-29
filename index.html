@@ -444,14 +444,33 @@ async function checkBell() {
   $('count').textContent = count || '';
 }
 
+// Tapping a notification opens the chat or the post it is about
+async function openNotice(n) {
+  if (n.kind === 'message') { chatWith = n.actor_id; return go('dm'); }
+  const mineTurn = ++turn;
+  view.replaceChildren('Loading…');
+  // If the alert doesn't say which post, show my own posts instead
+  if (!n.post_id) return go('profile');
+  const posts = await run(postQuery().eq('id', n.post_id));
+  if (mineTurn !== turn) return;
+  view.replaceChildren(el('button', {textContent:'⬅️ Back', onclick: () => go('bell')}),
+    ...posts.map(card));
+  if (!posts.length) view.append(el('p', {textContent:'This post is no longer available.'}));
+  window.scrollTo(0, 0);
+  // Open the comments for comment, reply and reaction alerts
+  const panel = view.querySelector('input[placeholder="Add a comment"]')?.closest('.row')?.parentElement;
+  if (panel && n.kind !== 'like') panel.hidden = false;
+}
+
 async function showBell() {
   const rows = await run(db.from('ig_notifications')
     .select('*, actor:ig_profiles!ig_notifications_actor_id_fkey(username,full_name)')
     .order('created_at', {ascending:false}).limit(30));
   if (tab !== 'bell') return;
   const words = {like:'liked your post', comment:'commented on your post', message:'sent you a message', reply:'replied to your comment', react:'reacted to your comment'};
-  view.replaceChildren(...rows.map(n => el('div', {className:'box'},
-    (n.read ? '' : '🟡 ') + `${nameOf(n.actor)} ${words[n.kind]} `, stamp(n.created_at))));
+  view.replaceChildren(...rows.map(n => el('div', {className:'box', role:'button', tabIndex:0,
+    style:'cursor:pointer', onclick: () => openNotice(n)},
+    (n.read ? '' : '🟡 ') + `${nameOf(n.actor)} ${words[n.kind]} `, stamp(n.created_at), ' ›')));
   if (!rows.length) view.append('No notifications yet.');
   const unread = rows.filter(n => !n.read).map(n => n.id);
   if (unread.length) await run(db.from('ig_notifications').update({read:true}).in('id', unread));
