@@ -882,3 +882,65 @@ window.alert = async message => {
 <script src="calls.js"></script>
 <script src="profile.js"></script>
 <script src="social.js"></script>
+<!-- iGisty: sleek post layout (keep after social.js) -->
+<style>
+  article .head{align-items:center}
+  article .head .post-side{display:flex;flex-direction:row;align-items:center;gap:6px;margin-left:auto;flex:none;position:relative;cursor:default}
+  article .post-side button.follow{height:32px;padding:0 14px;border-radius:999px;border:1px solid var(--go);background:var(--go);color:var(--on);font-size:.8rem;font-weight:600;white-space:nowrap}
+  article .post-side button.follow.on{background:transparent;color:var(--go)}
+  article .post-side .dots{width:32px;height:32px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--soft);font-size:1.3rem}
+  article .head .post-menu{position:absolute;right:0;top:38px;z-index:5;min-width:150px;padding:6px;display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+  article .head .post-menu[hidden]{display:none}
+  article .post-menu button{border:0;background:transparent;text-align:left;width:100%;padding:10px 12px;white-space:nowrap}
+  article .row.post-actions{gap:8px!important;padding-top:12px!important;margin-bottom:0!important}
+  article .row.post-actions button{height:38px;min-width:44px;padding:0 14px!important;border-radius:999px!important;background:rgba(128,128,128,.12)!important;opacity:1;font-weight:600}
+  article .row.post-actions button.is-saved{background:rgba(167,139,250,.28)!important}
+  article .row.post-actions button[aria-label=Save]{margin-left:auto!important}
+  article .row.post-actions button[aria-label=Save] ~ .push-right{margin-left:0!important}
+</style>
+<script>
+(() => {
+  const paint = b => {
+    const on = b.textContent.includes('Following');
+    if (b.classList.contains('on') !== on) b.classList.toggle('on', on);
+    const label = on ? 'Following' : 'Follow';
+    if (b.textContent !== label) b.textContent = label;
+  };
+  function arrange() {
+    document.querySelectorAll('article').forEach(post => {
+      const head = post.querySelector('.head');
+      if (!head) return;
+      if (!head.querySelector('.post-side')) {
+        const follow = post.querySelector('button.follow');
+        const extra = [...post.querySelectorAll('button')].filter(b => /🚩|🚫/.test(b.textContent));
+        if (!follow && !extra.length) return;
+        const side = document.createElement('div');
+        side.className = 'post-side';
+        // Taps here shouldn't open the person's profile
+        side.onclick = e => e.stopPropagation();
+        const rows = [follow, ...extra].filter(Boolean).map(b => b.parentElement);
+        if (follow) side.append(follow);
+        if (extra.length) {
+          const menu = document.createElement('div');
+          menu.className = 'post-menu';
+          menu.hidden = true;
+          menu.append(...extra);
+          menu.addEventListener('click', () => menu.hidden = true);
+          const dots = document.createElement('button');
+          dots.className = 'dots';
+          dots.textContent = '⋯';
+          dots.setAttribute('aria-label', 'More options');
+          dots.onclick = () => menu.hidden = !menu.hidden;
+          side.append(dots, menu);
+        }
+        head.append(side);
+        rows.forEach(r => { if (r !== side && !r.children.length) r.remove(); });
+      }
+      head.querySelectorAll('button.follow').forEach(paint);
+    });
+  }
+  new MutationObserver(arrange).observe(document.body, {childList:true, subtree:true, characterData:true});
+  arrange();
+})();
+</script>
+
