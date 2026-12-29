@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>iGist admin</title>
+<style>
+:root{color-scheme:light dark;--bg:#fff;--card:#f6f5fa;--line:#e2e0ea;--text:#16141f;--soft:#66636f;--go:#6d45d9;--on:#fff}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#000;--card:#0f0f12;--line:#26262d;--text:#f5f5f7;--soft:#9a9aa5;--go:#a78bfa;--on:#140a2e}}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:560px;padding:16px;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,sans-serif;overflow-wrap:anywhere}
+button,input{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:999px;padding:9px 14px}
+button{cursor:pointer}
+input{width:100%;margin-bottom:10px}
+.on{background:var(--go);color:var(--on);border-color:var(--go)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.stats{display:flex;justify-content:space-between;padding:8px 4px 16px}
+.stats b{display:block;font-size:1.8rem;color:var(--go)}
+.item{border-bottom:1px solid var(--line);padding:14px 0}
+small{color:var(--soft)}
+</style>
+</head>
+<body>
+<h1>🛡️ iGist admin</h1>
+<main id="view">Loading…</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const db = supabase.createClient('https://sjkxruwdyevanifheiwn.supabase.co', 'sb_publishable_gAWHII1ouecLsivVrPuZMg_IkMPB-US');
+const view = document.getElementById('view');
+let data, tab = 'reports', search = '';
+
+// Text only, so reported posts can't inject code
+function el(tag, props = {}, ...kids) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...kids.filter(k => k != null));
+  return node;
+}
+async function call(action = 'load', args = {}) {
+  const res = await db.rpc('ig_admin', {action, args});
+  if (res.error) {
+    if (action === 'load') view.replaceChildren(el('p', {textContent: '🔒 ' + res.error.message + '. Log in to iGisty with your own account, then reload this page.'}),
+      el('a', {href: './', textContent: 'Open iGisty', style: 'color:var(--go)'}));
+    else alert(res.error.message);
+    return;
+  }
+  data = res.data; draw();
+}
+const button = (textContent, onclick) => el('button', {textContent, onclick});
+const ask = (question, action, args) => () => confirm(question) && call(action, args);
+const empty = text => el('p', {textContent: text});
+const userButton = (id, name, suspended) => suspended
+  ? button('✅ Restore', ask('Restore ' + name + '?', 'restore', {user_id: id}))
+  : button('⛔ Suspend', ask('Suspend ' + name + '?', 'suspend', {user_id: id}));
+
+function reports() {
+  if (!data.reports.length) return [empty('🎉 No reports to review.')];
+  return data.reports.map(r => el('div', {className: 'item'},
+    el('b', {textContent: r.username ? '@' + r.username : 'Unknown user'}),
+    el('div', {textContent: r.body ?? '(post already deleted)'}),
+    el('small', {textContent: '🚩 ' + r.reason}),
+    el('div', {className: 'row'},
+      button('👍 Dismiss', ask('Dismiss all reports on this post?', 'dismiss', {post_id: r.post_id})),
+      button('🗑️ Delete post', ask('Delete this post for good?', 'delete_post', {post_id: r.post_id})),
+      r.user_id ? userButton(r.user_id, '@' + r.username, data.users.find(u => u.id === r.user_id)?.suspended) : null)));
+}
+function users() {
+  const list = el('div');
+  const input = el('input', {placeholder: '🔎 Search users', value: search});
+  const paint = () => list.replaceChildren(...data.users
+    .filter(u => (u.username + ' ' + (u.full_name || '')).toLowerCase().includes(search.toLowerCase()))
+    .map(u => el('div', {className: 'item row'},
+      el('span', {textContent: '@' + u.username + (u.suspended ? ' (suspended)' : ''), style: 'flex:1'}),
+      userButton(u.id, '@' + u.username, u.suspended))));
+  input.oninput = () => { search = input.value; paint(); };
+  paint();
+  return [input, list];
+}
+function words() {
+  const input = el('input', {placeholder: 'New banned word'});
+  return [input, button('➕ Add word', () => input.value.trim() && call('add_word', {word: input.value})),
+    ...data.words.map(w => el('div', {className: 'item row'},
+      el('span', {textContent: w, style: 'flex:1'}),
+      button('Remove', ask('Remove "' + w + '"?', 'remove_word', {word: w}))))];
+}
+function draw() {
+  const pick = (id, label) => el('button', {textContent: label, className: tab === id ? 'on' : '', onclick: () => { tab = id; draw(); }});
+  view.replaceChildren(
+    el('div', {className: 'stats'}, ...Object.entries(data.counts).map(([k, n]) => el('div', {}, el('b', {textContent: n}), k))),
+    el('div', {className: 'row'}, pick('reports', '🚩 Reports'), pick('users', '👥 Users'), pick('words', '🤐 Words'), button('🔄', () => call())),
+    ...({reports, users, words})[tab]());
+}
+call();
+</script>
+</body>
+</html>
