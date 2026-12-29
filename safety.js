@@ -196,3 +196,12 @@ document.querySelector('footer').append(
   el('br'),
   el('a', {href:'privacy.html', textContent:'Privacy Policy',
     style:'color:var(--soft)'}));
+const profileBeforeAdmin = showProfile;
+showProfile = async function () {
+  const mineTurn = turn;
+  await profileBeforeAdmin();
+  if (mineTurn !== turn || me.id !== MY_ID) return;
+  view.querySelector('.card')?.append(el('button', {className:'go',
+    textContent:'🛡️ Admin dashboard',
+    onclick: () => location.href = 'admin.html'}));
+};
