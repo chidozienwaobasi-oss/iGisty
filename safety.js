@@ -204,3 +204,9 @@ new MutationObserver(() => {
     textContent:'🛡️ Admin dashboard', style:'width:100%;margin-bottom:14px',
     onclick: () => location.href = 'admin.html'}));
 }).observe(view, {childList:true, subtree:true});
+const visitWatch = new MutationObserver(() => {
+  if (!me) return;
+  visitWatch.disconnect();
+  db.rpc('ig_visit').then(() => {});
+});
+visitWatch.observe(view, {childList:true, subtree:true});
