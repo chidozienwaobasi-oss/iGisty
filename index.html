@@ -449,7 +449,7 @@ async function showBell() {
     .select('*, actor:ig_profiles!ig_notifications_actor_id_fkey(username,full_name)')
     .order('created_at', {ascending:false}).limit(30));
   if (tab !== 'bell') return;
-  const words = {like:'liked your post', comment:'commented on your post', message:'sent you a message'};
+  const words = {like:'liked your post', comment:'commented on your post', message:'sent you a message', reply:'replied to your comment', react:'reacted to your comment'};
   view.replaceChildren(...rows.map(n => el('div', {className:'box'},
     (n.read ? '' : '🟡 ') + `${nameOf(n.actor)} ${words[n.kind]} `, stamp(n.created_at))));
   if (!rows.length) view.append('No notifications yet.');
