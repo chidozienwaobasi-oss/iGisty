@@ -36,9 +36,11 @@
       const v = e.target;
       if (!e.isIntersecting) return v.pause();
       v.muted = !sound;
+      if (v.ended) v.currentTime = 0;
       v.play().catch(() => { v.muted = true; v.play().catch(() => {}); });
     }), {root: box, threshold: 0.6});
 
+    const upload = el('div', {className:'overlay', hidden:true});
     for (const p of posts) {
       const reel = card(p);
       reel.classList.add('reel');
@@ -52,6 +54,14 @@
       if (v) {
         v.controls = false;
         v.muted = true;
+        // When a reel finishes, move to the next one (the last goes back to the first)
+        v.loop = false;
+        v.onended = () => {
+          // Stay here while comments are open or a new reel is being added
+          const next = reel.nextElementSibling || box.firstElementChild;
+          if (next === reel || (sheet && !sheet.hidden) || !upload.hidden) return void v.play();
+          next.scrollIntoView({behavior:'smooth', block:'nearest'});
+        };
         v.onclick = () => v.paused ? v.play() : v.pause();
         watcher.observe(v);
       }
@@ -59,7 +69,6 @@
     }
     if (!posts.length) box.append(el('p', {textContent:'No reels yet. Upload the first one!', style:'text-align:center;margin-top:40%'}));
 
-    const upload = el('div', {className:'overlay', hidden:true});
     upload.append(composer(true), el('button', {textContent:'Cancel', onclick: () => upload.hidden = true}));
     const snd = el('button', {className:'rbtn snd', textContent: sound ? '🔊' : '🔇', ariaLabel:'Sound', onclick: () => {
       sound = !sound;
