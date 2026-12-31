@@ -219,7 +219,7 @@ async function showFeed() {
   const since = new Date(Date.now() - 86400000).toISOString();
   const [posts, stories] = await Promise.all([
     run(postQuery().eq('is_reel', false)),
-    run(db.from('ig_stories').select('*, author:ig_profiles(id,username,full_name,avatar)').gt('created_at', since).order('created_at', {ascending:false}))
+    run(db.from('ig_stories').select('*, author:ig_profiles!ig_stories_user_id_fkey(id,username,full_name,avatar)').gt('created_at', since).order('created_at', {ascending:false}))
   ]);
   if (mineTurn !== turn) return;
   view.replaceChildren(storyBar(stories), composer(false), ...posts.map(card));
