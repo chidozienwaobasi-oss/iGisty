@@ -212,12 +212,21 @@
     } finally { checking = false; }
   }, 3000);
 
+  // Thin line icons for the chat header
+  const PHONE = '<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.100 4.200 2 2 0 0 1 4.100 2h3a2 2 0 0 1 2 1.700c.1 1 .4 1.9.7 2.800a2 2 0 0 1-.5 2.100L8.100 9.900a16 16 0 0 0 6 6l1.300-1.300a2 2 0 0 1 2.100-.4c.9.3 1.800.6 2.800.7a2 2 0 0 1 1.700 2z"/>';
+  const CAMERA = '<path d="m22 8-6 4 6 4V8z"/><rect x="2" y="6" width="14" height="12" rx="3"/>';
+  const icon = (paths, label, onclick) => {
+    const b = button('', label, onclick);
+    b.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+    return b;
+  };
+
   // Put the call buttons on the Chats screen
   function addButton() {
     const chat = $('chat');
     if (tab !== 'dm' || !chat || $('callbar')) return;
     chat.before(el('div', {id: 'callbar'},
-      button('📞', 'Voice call', () => startCall(false)), button('📹', 'Video call', () => startCall(true))));
+      icon(PHONE, 'Voice call', () => startCall(false)), icon(CAMERA, 'Video call', () => startCall(true))));
   }
   new MutationObserver(addButton).observe($('view'), {childList: true});
   addButton();

@@ -57,10 +57,12 @@ button,.btn{border-radius:999px}
 #view:has(>#chat)>.row{position:sticky;bottom:66px;flex-wrap:nowrap;background:var(--bg);padding:8px 0;margin:0}
 #view:has(>#chat)>.row input{min-width:0}
 #view:has(>#chat)>.row button{flex:none}
-  #chatTop{padding-right:108px}
-#callbar{display:flex;gap:6px;justify-content:flex-end;margin:-65px 0 19px;position:relative}
+  #chatTop{padding-right:104px}
+#callbar{display:flex;gap:8px;justify-content:flex-end;margin:-63px 0 21px;position:relative}
 #chatTop[hidden]~#callbar{display:none}
-#callbar button{width:46px;height:46px;padding:0;font-size:20px}
+#view #callbar button{display:grid;place-items:center;width:42px;height:42px;padding:0;border:0;border-radius:50%;background:color-mix(in srgb,var(--go) 14%,transparent);color:var(--go);transition:transform .12s}
+#view #callbar button:active{transform:scale(.92)}
+#callbar svg{width:20px;height:20px}
 body:has(#chatTop:not([hidden])) footer{display:none}
 #chat .box.log{align-self:center;display:flex;gap:8px;align-items:center;background:var(--card);color:var(--soft);font-size:.8rem;padding:4px 12px;border-radius:999px}
 </style>
@@ -220,7 +222,7 @@ async function showFeed() {
   const since = new Date(Date.now() - 86400000).toISOString();
   const [posts, stories] = await Promise.all([
     run(postQuery().eq('is_reel', false)),
-    run(db.from('ig_stories').select('*, author:ig_profiles(id,username,full_name,avatar)').gt('created_at', since).order('created_at', {ascending:false}))
+    run(db.from('ig_stories').select('*, author:ig_profiles!ig_stories_user_id_fkey(id,username,full_name,avatar)').gt('created_at', since).order('created_at', {ascending:false}))
   ]);
   if (mineTurn !== turn) return;
   view.replaceChildren(storyBar(stories), composer(false), ...posts.map(card));
@@ -448,6 +450,7 @@ async function checkBell() {
 // Tapping a notification opens the chat or the post it is about
 async function openNotice(n) {
   if (n.kind === 'message') { chatWith = n.actor_id; return go('dm'); }
+  if (n.kind === 'story') return go('feed');
   const mineTurn = ++turn;
   view.replaceChildren('Loading…');
   // If the alert doesn't say which post, show my own posts instead
@@ -468,7 +471,7 @@ async function showBell() {
     .select('*, actor:ig_profiles!ig_notifications_actor_id_fkey(username,full_name)')
     .order('created_at', {ascending:false}).limit(30));
   if (tab !== 'bell') return;
-  const words = {like:'liked your post', comment:'commented on your post', message:'sent you a message', reply:'replied to your comment', react:'reacted to your comment'};
+  const words = {like:'liked your post', comment:'commented on your post', message:'sent you a message', reply:'replied to your comment', react:'reacted to your comment', story:'reacted to your story'};
   view.replaceChildren(...rows.map(n => el('div', {className:'box', role:'button', tabIndex:0,
     style:'cursor:pointer', onclick: () => openNotice(n)},
     (n.read ? '' : '🟡 ') + `${nameOf(n.actor)} ${words[n.kind]} `, stamp(n.created_at), ' ›')));
@@ -884,6 +887,7 @@ window.alert = async message => {
 <script src="profile.js"></script>
 <script src="social.js"></script>
 <script src="reels.js"></script>
+<script src="stories.js"></script>
 <!-- iGisty: sleek post layout (keep after social.js) -->
 <style>
   article .head{align-items:center}
