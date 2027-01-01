@@ -1,4 +1,4 @@
-// iGisty one-on-one video calls (uses db, me, chatWith, el, $, nameOf from index.html)
+// iGisty one-on-one voice and video calls (uses db, me, chatWith, el, $, nameOf from index.html)
 (function () {
   const css = `
   .call{position:fixed;inset:0;z-index:10;background:#08060f;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:flex-end}
@@ -11,7 +11,10 @@
   .call .bar button.off{background:#fff;color:#000}
   .call .bar button.red{background:#e5484d}
   .call .bar button.green{background:#2fbf71}
-  #callbtn{width:100%;margin-bottom:8px}`;
+  .call.voice{justify-content:space-between}
+  .call.voice video{position:absolute;width:1px;height:1px;opacity:0}
+  .call.voice .title{position:static;margin-top:22vh;text-align:center;font-size:1.3rem}
+  .call.voice .title::before{content:'📞';display:block;font-size:64px;margin-bottom:12px}`;
   document.head.append(el('style', {textContent: css}));
 
   // Metered relay, used when the two phones can't reach each other directly
@@ -23,19 +26,19 @@
     {urls: 'turns:global.relay.metered.ca:443?transport=tcp', username: '3868857c25b022e5ae80a42a', credential: 'FgjXQtWrQ8kCf7ei'}]};
   let call = null; // the one call on screen
 
-  const getMedia = facing => navigator.mediaDevices.getUserMedia({
+  const getMedia = video => navigator.mediaDevices.getUserMedia({
     audio: {echoCancellation: true, noiseSuppression: true},
-    video: {facingMode: facing, width: {ideal: 640}, height: {ideal: 480}, frameRate: {max: 24}}});
+    video: video && {facingMode: 'user', width: {ideal: 640}, height: {ideal: 480}, frameRate: {max: 24}}});
 
   const button = (icon, label, onclick, cls = '') =>
     el('button', {textContent: icon, ariaLabel: label, title: label, onclick, className: cls});
 
-  function screen(name, status) {
+  function screen(name, status, video) {
     const far = el('video', {className: 'far', autoplay: true, playsInline: true});
     const near = el('video', {className: 'near', autoplay: true, playsInline: true, muted: true});
     const note = el('div', {textContent: status});
     const bar = el('div', {className: 'bar'});
-    const box = el('div', {className: 'call'}, far, near,
+    const box = el('div', {className: video ? 'call' : 'call voice'}, far, near,
       el('div', {className: 'title'}, el('div', {textContent: name}), note), bar);
     document.body.append(box);
     return {box, far, near, note, bar};
@@ -45,7 +48,7 @@
   function finish(c, status = 'ended') {
     if (!c || c.done) return;
     c.done = true;
-    clearInterval(c.timer); clearInterval(c.buzz);
+    clearInterval(c.timer); clearInterval(c.buzz); clearInterval(c.clock);
     c.stream?.getTracks().forEach(t => t.stop());
     c.pc?.close();
     c.ui.box.remove();
@@ -83,8 +86,9 @@
       catch { try { await swap(facing); } catch { alert('Camera unavailable.'); } }
       flip.disabled = false;
     });
-    c.ui.bar.replaceChildren(toggle('getAudioTracks', '🎤', 'Microphone'), toggle('getVideoTracks', '📷', 'Camera'),
-      flip, button('📞', 'End call', () => finish(c), 'red'));
+    const mic = toggle('getAudioTracks', '🎤', 'Microphone');
+    const end = button('📞', 'End call', () => finish(c), 'red');
+    c.ui.bar.replaceChildren(...(c.video ? [mic, toggle('getVideoTracks', '📷', 'Camera'), flip, end] : [mic, end]));
   }
 
   function connect(c) {
@@ -94,7 +98,16 @@
     pc.ontrack = e => { c.ui.far.srcObject = e.streams[0]; c.ui.far.play().catch(() => {}); };
     pc.onconnectionstatechange = () => {
       const s = pc.connectionState;
-      if (s === 'connected') { c.connected = true; c.ui.note.textContent = 'Connected'; }
+      if (s === 'connected') {
+        c.since ||= Date.now();
+        const tickClock = () => {
+          if (pc.connectionState !== 'connected') return;
+          const t = Math.floor((Date.now() - c.since) / 1000);
+          c.ui.note.textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+        };
+        tickClock();
+        c.clock ||= setInterval(tickClock, 1000);
+      }
       if (s === 'disconnected') c.ui.note.textContent = 'Weak connection…';
       if (s === 'failed') { finish(c); alert("The call couldn't connect on this network."); }
     };
@@ -127,25 +140,25 @@
     }, 2000);
   }
 
-  async function startCall() {
+  async function startCall(video) {
     if (call) return;
     const to = chatWith;
     if (!to) return alert('Choose someone to call first.');
     const name = document.querySelector('#view select')?.selectedOptions[0]?.textContent || 'Calling';
-    const c = call = {outgoing: true, ui: screen(name, 'Calling…')};
+    const c = call = {outgoing: true, video, ui: screen(name, 'Calling…', video)};
     c.ui.bar.replaceChildren(button('📞', 'Cancel', () => finish(c), 'red'));
     try {
-      const stream = await getMedia('user');
+      const stream = await getMedia(video);
       if (c.done) return stream.getTracks().forEach(t => t.stop());
       c.stream = stream;
-    } catch { finish(c); return alert('Allow camera and microphone to make a video call.'); }
+    } catch { finish(c); return alert(video ? 'Allow camera and microphone to make a video call.' : 'Allow the microphone to make a voice call.'); }
     try {
       const pc = connect(c);
       controls(c);
       await pc.setLocalDescription(await pc.createOffer());
       await gathered(pc);
       if (c.done) return;
-      await run(db.from('ig_messages').insert({recipient_id: to, body: '📹 Video call'}));
+      await run(db.from('ig_messages').insert({recipient_id: to, body: video ? '📹 Video call' : '📞 Voice call'}));
       if (c.done) return;
       const row = await run(db.from('ig_calls').insert({callee: to, offer: pc.localDescription.sdp}).select('id').single());
       c.id = row.id;
@@ -160,10 +173,10 @@
     c.ui.note.textContent = 'Connecting…';
     c.ui.bar.replaceChildren(button('📞', 'End call', () => finish(c), 'red'));
     try {
-      const stream = await getMedia('user');
+      const stream = await getMedia(c.video);
       if (c.done) return stream.getTracks().forEach(t => t.stop());
       c.stream = stream;
-    } catch { finish(c, 'declined'); return alert('Allow camera and microphone to answer.'); }
+    } catch { finish(c, 'declined'); return alert(c.video ? 'Allow camera and microphone to answer.' : 'Allow the microphone to answer.'); }
     try {
       const pc = connect(c);
       controls(c);
@@ -189,19 +202,22 @@
       if (!row || call) return;
       const {data: who} = await db.from('ig_profiles').select('username,full_name').eq('id', row.caller).maybeSingle();
       if (call) return;
-      const c = call = {id: row.id, ui: screen(who ? nameOf(who) : 'Someone', '📹 Incoming video call')};
+      const video = row.offer.includes('m=video'); // voice calls carry no video line
+      const c = call = {id: row.id, video, ui: screen(who ? nameOf(who) : 'Someone',
+        video ? '📹 Incoming video call' : '📞 Incoming voice call', video)};
       c.ui.bar.replaceChildren(button('✖️', 'Decline', () => finish(c, 'declined'), 'red'),
-        button('📹', 'Accept', () => accept(c, row.offer), 'green'));
+        button(video ? '📹' : '📞', 'Accept', () => accept(c, row.offer), 'green'));
       c.buzz = setInterval(() => navigator.vibrate?.([400, 200, 400]), 1500);
       watch(c);
     } finally { checking = false; }
   }, 3000);
 
-  // Put the call button on the Chats screen
+  // Put the call buttons on the Chats screen
   function addButton() {
     const chat = $('chat');
-    if (tab !== 'dm' || !chat || $('callbtn')) return;
-    chat.before(el('button', {id: 'callbtn', textContent: '📹 Video call', onclick: startCall}));
+    if (tab !== 'dm' || !chat || $('callbar')) return;
+    chat.before(el('div', {id: 'callbar'},
+      button('📞', 'Voice call', () => startCall(false)), button('📹', 'Video call', () => startCall(true))));
   }
   new MutationObserver(addButton).observe($('view'), {childList: true});
   addButton();
